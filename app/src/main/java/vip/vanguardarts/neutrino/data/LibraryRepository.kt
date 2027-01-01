@@ -19,13 +19,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import vip.vanguardarts.neutrino.core.Folder
 import vip.vanguardarts.neutrino.core.Track
+import vip.vanguardarts.neutrino.core.groupFolders
 
 data class Library(
     val tracks: List<Track> = emptyList(),
     val loaded: Boolean = false,
     val byPath: Map<String, Track> = emptyMap(),
-)
+) {
+    /** Worked out when first asked for, which is best done in the background. */
+    val folders: Folder by lazy { groupFolders(tracks) }
+}
 
 fun Track.contentUri(): Uri =
     ContentUris.withAppendedId(Media.getContentUri(MediaStore.VOLUME_EXTERNAL), mediaId)

@@ -63,6 +63,7 @@ import vip.vanguardarts.neutrino.neutrino
 /** The album or artist that the track with this path belongs to. */
 @Serializable data class AlbumRoute(val track: String)
 @Serializable data class ArtistRoute(val track: String)
+@Serializable data class FolderRoute(val path: String)
 @Serializable data class PlaylistRoute(val id: String)
 
 @Composable
@@ -125,28 +126,40 @@ private fun Main(player: PlayerViewModel) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var tab by rememberSaveable { mutableStateOf(Tab.SONGS) }
+    var search by rememberSaveable { mutableStateOf<String?>(null) }
     val actions = remember(nav, player) {
         Actions(
             player = player,
             open = { route ->
                 // From the player, an album opens in the library, not on top of the player.
-                val full = route is AlbumRoute || route is ArtistRoute
-                nav.navigate(route) {
-                    launchSingleTop = true
-                    if (full) popUpTo<NowPlayingRoute> { inclusive = true }
+                val full = route is AlbumRoute || route is ArtistRoute || route is FolderRoute
+                val top = nav.currentBackStackEntry?.takeIf { it.destination.hasRoute<FolderRoute>() }
+                // A folder opens on top of the one above it, but is never open twice.
+                val open = route is FolderRoute &&
+                    (top?.toRoute<FolderRoute>() == route || nav.popBackStack(route, inclusive = false))
+                if (!open) {
+                    nav.navigate(route) {
+                        launchSingleTop = route !is FolderRoute
+                        if (full) popUpTo<NowPlayingRoute> { inclusive = true }
+                    }
                 }
             },
             back = { nav.popBackStack() },
+            home = {
+                tab = it
+                search = null
+                nav.popBackStack(HomeRoute, inclusive = false)
+            },
             snackbar = snackbar,
             scope = scope,
         )
     }
-    var tab by rememberSaveable { mutableStateOf(Tab.SONGS) }
-    var search by rememberSaveable { mutableStateOf<String?>(null) }
     val state by player.state.collectAsStateWithLifecycle()
     val at = nav.currentBackStackEntryAsState().value?.destination
     val inLibrary = at != null && (
-        at.hasRoute<HomeRoute>() || at.hasRoute<AlbumRoute>() || at.hasRoute<ArtistRoute>() || at.hasRoute<PlaylistRoute>()
+        at.hasRoute<HomeRoute>() || at.hasRoute<AlbumRoute>() || at.hasRoute<ArtistRoute>() ||
+            at.hasRoute<FolderRoute>() || at.hasRoute<PlaylistRoute>()
         )
 
     LaunchedEffect(Unit) {
@@ -195,6 +208,7 @@ private fun Main(player: PlayerViewModel) {
                 composable<HomeRoute> { HomeScreen(tab, search, { search = it }, actions) }
                 composable<AlbumRoute> { AlbumScreen(it.toRoute(), actions) }
                 composable<ArtistRoute> { ArtistScreen(it.toRoute(), actions) }
+                composable<FolderRoute> { FolderScreen(it.toRoute(), actions) }
                 composable<PlaylistRoute> { PlaylistScreen(it.toRoute(), actions) }
                 composable<NowPlayingRoute>(
                     enterTransition = { slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(150)) },

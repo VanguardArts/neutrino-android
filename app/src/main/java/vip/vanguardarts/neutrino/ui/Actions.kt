@@ -61,6 +61,7 @@ class Actions(
     val player: PlayerViewModel,
     val open: (Any) -> Unit,
     val back: () -> Unit,
+    val home: (Tab) -> Unit,
     val snackbar: SnackbarHostState,
     private val scope: CoroutineScope,
 ) {
@@ -145,6 +146,9 @@ fun ActionSheets(actions: Actions) {
                     }
                     if (artistKey(t).isNotEmpty()) {
                         row(R.drawable.ic_artist, stringResource(R.string.go_to_artist)) { actions.open(ArtistRoute(t.path)) }
+                    }
+                    row(R.drawable.ic_folder, stringResource(R.string.go_to_folder)) {
+                        actions.open(FolderRoute(t.path.substringBeforeLast('/')))
                     }
                 }
                 target.extra.forEach { row(it.icon, it.label, it.destructive, it.run) }

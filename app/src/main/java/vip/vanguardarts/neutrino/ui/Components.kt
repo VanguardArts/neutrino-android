@@ -142,6 +142,8 @@ fun TrackRow(
     cover: Track? = track,
     number: Int? = null,
     showCover: Boolean = true,
+    /** Shown in place of a cover. */
+    icon: Int? = null,
     playing: Boolean = false,
     selected: Boolean = false,
     available: Boolean = true,
@@ -164,6 +166,9 @@ fun TrackRow(
         when {
             selected -> Box(Modifier.size(if (showCover) 44.dp else 28.dp), Alignment.Center) {
                 Glyph(R.drawable.ic_check, Modifier.size(22.dp), colors.primary)
+            }
+            icon != null -> Box(Modifier.size(44.dp), Alignment.Center) {
+                Glyph(icon, Modifier.size(24.dp), colors.onSurfaceVariant)
             }
             showCover -> Cover(cover, CoverSize.ROW, Modifier.size(44.dp))
             else -> Box(Modifier.size(28.dp), Alignment.Center) {

@@ -26,6 +26,9 @@ turn off.
 
 - **Library:** songs, albums and artists, with search and sorting. New music
   shows up by itself.
+- **Folders:** browse the folders with music on the phone and its memory card, and
+  play a folder with everything in it. Ringtones, recordings and podcasts that
+  Android does not count as music are left out.
 - **Playback:** with the screen off, from the lock screen, and with headset
   buttons. Pauses for calls and when headphones are unplugged.
 - **Queue:** play next, add to queue, drag to reorder, shuffle and repeat. The

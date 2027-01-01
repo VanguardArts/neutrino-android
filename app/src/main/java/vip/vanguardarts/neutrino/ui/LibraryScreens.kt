@@ -71,12 +71,13 @@ enum class Tab(val icon: Int, val label: Int) {
     SONGS(R.drawable.ic_music_note, R.string.songs),
     ALBUMS(R.drawable.ic_disc, R.string.albums),
     ARTISTS(R.drawable.ic_artist, R.string.artists),
+    FOLDERS(R.drawable.ic_folder, R.string.folders),
     PLAYLISTS(R.drawable.ic_list_music, R.string.playlists),
 }
 
 /** Works something out in the background. `null` until it is ready the first time. */
 @Composable
-private fun <T> computed(vararg keys: Any?, block: () -> T): T? {
+fun <T> computed(vararg keys: Any?, block: () -> T): T? {
     val result by produceState<T?>(null, *keys) { value = withContext(Dispatchers.Default) { block() } }
     return result
 }
@@ -88,6 +89,8 @@ fun HomeScreen(tab: Tab, search: String?, onSearch: (String?) -> Unit, actions: 
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val player by actions.player.state.collectAsStateWithLifecycle()
     val selection = rememberSelection()
+    val picked = rememberSelection()
+    val folders = if (tab == Tab.FOLDERS) computed(library) { library.folders } else null
     val query = search.orEmpty()
     val songs = computed(library.tracks, settings.sort, query) { sortTracks(filterTracks(library.tracks, query), settings.sort) }
 
@@ -95,6 +98,8 @@ fun HomeScreen(tab: Tab, search: String?, onSearch: (String?) -> Unit, actions: 
         when {
             tab == Tab.SONGS && selection.active ->
                 SelectionBar(selection, actions, songs.orEmpty().map { it.toEntry() }, library.byPath)
+            tab == Tab.FOLDERS && picked.active ->
+                SelectionBar(picked, actions, (if (query.isBlank()) folders?.tracks else folders?.allTracks).orEmpty().map { it.toEntry() }, library.byPath)
             search != null && tab != Tab.PLAYLISTS -> SearchBar(search, onSearch)
             else -> Bar(stringResource(tab.label)) {
                 UpdateButton(actions)
@@ -119,6 +124,7 @@ fun HomeScreen(tab: Tab, search: String?, onSearch: (String?) -> Unit, actions: 
             )
             tab == Tab.SONGS -> SongsTab(songs ?: return@Column, query, player.current?.path, selection, actions)
             tab == Tab.ALBUMS -> AlbumsTab(library, query, actions)
+            tab == Tab.FOLDERS -> FoldersTab(folders ?: return@Column, query, player.current?.path, picked, actions)
             else -> ArtistsTab(library, query, actions)
         }
     }
@@ -190,7 +196,7 @@ private fun SortMenu(sort: TrackSort, onSort: (TrackSort) -> Unit) = Box {
 }
 
 @Composable
-private fun NothingFound(query: String) = EmptyState(
+fun NothingFound(query: String) = EmptyState(
     R.drawable.ic_search,
     stringResource(R.string.nothing_found),
     stringResource(R.string.nothing_found_text, query.trim()),
