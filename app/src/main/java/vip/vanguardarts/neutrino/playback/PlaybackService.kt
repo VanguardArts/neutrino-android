@@ -191,6 +191,7 @@ class PlaybackService : MediaSessionService() {
         app.sleepTimer.cancel()
         scope.cancel()
         handler.removeCallbacks(applyShuffle)
+        handler.removeCallbacks(nextRound)
         session.release()
         player.release()
         super.onDestroy()
@@ -243,6 +244,12 @@ class PlaybackService : MediaSessionService() {
         } else {
             rearrange(PlayOrder.unshuffle(ids, player.currentMediaItemIndex, original))
             original = emptyList()
+        }
+    }
+
+    private val nextRound = Runnable {
+        if (player.shuffleModeEnabled) {
+            rearrange(PlayOrder.shuffle(items().map { it.queueId }, player.currentMediaItemIndex))
         }
     }
 
@@ -388,6 +395,18 @@ class PlaybackService : MediaSessionService() {
             // Not in here: the session must first hear of this change alone.
             handler.removeCallbacks(applyShuffle)
             handler.post(applyShuffle)
+        }
+
+        /** With shuffle and repeat on, each round has an order of its own. */
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            val last = player.mediaItemCount - 1
+            val round = player.repeatMode == Player.REPEAT_MODE_ALL && last > 1 &&
+                old.mediaItemIndex == last && new.mediaItemIndex == 0 &&
+                (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION || reason == Player.DISCONTINUITY_REASON_SEEK)
+            if (round && player.shuffleModeEnabled) {
+                handler.removeCallbacks(nextRound)
+                handler.post(nextRound)
+            }
         }
 
         override fun onEvents(player: Player, events: Player.Events) {

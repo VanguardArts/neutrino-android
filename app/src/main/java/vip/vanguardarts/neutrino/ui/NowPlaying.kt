@@ -255,6 +255,7 @@ private fun Controls(
         }
         if (track != null) FavoriteButton(track)
     }
+    val resources = LocalResources.current
     SeekBar(entry.id, position, state.durationMs, actions.player::seekTo)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         val on = stringResource(R.string.on)
@@ -262,7 +263,17 @@ private fun Controls(
         GlyphButton(
             R.drawable.ic_shuffle,
             stringResource(R.string.shuffle),
-            actions.player::toggleShuffle,
+            {
+                actions.player.toggleShuffle()
+                val others = state.queue.size - 1
+                actions.say(
+                    when {
+                        state.shuffle -> resources.getString(R.string.shuffle_off)
+                        others > 0 -> resources.getQuantityString(R.plurals.shuffle_on, others, others)
+                        else -> resources.getString(R.string.shuffle_alone)
+                    },
+                )
+            },
             Modifier.semantics { stateDescription = if (state.shuffle) on else off },
             active = state.shuffle,
         )

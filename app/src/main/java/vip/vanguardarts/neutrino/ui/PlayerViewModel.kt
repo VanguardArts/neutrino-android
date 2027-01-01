@@ -114,10 +114,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         item.build()
     }
 
-    /** Plays a list from the given place. */
-    fun play(tracks: List<Track>, at: Int = 0) = run {
+    /** Plays a list from the given place. Without one it starts at the top, or anywhere when shuffling. */
+    fun play(tracks: List<Track>, at: Int? = null) = run {
         if (tracks.isEmpty()) return@run
-        it.setMediaItems(items(tracks), at, 0)
+        val start = at ?: if (it.shuffleModeEnabled) tracks.indices.random() else 0
+        it.setMediaItems(items(tracks), start, 0)
         it.prepare()
         it.play()
     }
@@ -152,7 +153,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addToQueue(tracks: List<Track>) = run {
-        it.addMediaItems(items(tracks))
+        it.addMediaItems(items(if (it.shuffleModeEnabled) tracks.shuffled() else tracks))
         if (it.playbackState == Player.STATE_IDLE) it.prepare()
     }
 

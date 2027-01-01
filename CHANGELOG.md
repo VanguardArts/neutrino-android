@@ -14,6 +14,9 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   file manager or another app.
 - **Back up and restore** your playlists, favorites, listening history and
   settings in one file, under Settings.
+- **Shuffle** now also picks the first song when you tap Play all, mixes what you
+  add to the queue, and makes a new order for each round of Repeat all. The
+  button says what it did.
 
 ## [1.1.0] - 2027-01-01
 

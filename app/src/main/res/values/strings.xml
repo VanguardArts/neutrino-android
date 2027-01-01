@@ -46,6 +46,8 @@
     <string name="next">Next</string>
     <string name="previous">Previous</string>
     <string name="shuffle">Shuffle</string>
+    <string name="shuffle_off">Shuffle is off</string>
+    <string name="shuffle_alone">Shuffle is on, but no other songs are queued</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="repeat">Repeat</string>
@@ -195,6 +197,10 @@
     <plurals name="restore_text">
         <item quantity="one">It has %1$d playlist. It replaces the playlists, favorites, listening history and settings you have now.</item>
         <item quantity="other">It has %1$d playlists. They replace the playlists, favorites, listening history and settings you have now.</item>
+    </plurals>
+    <plurals name="shuffle_on">
+        <item quantity="one">Shuffle is on for %1$d other song</item>
+        <item quantity="other">Shuffle is on for %1$d other songs</item>
     </plurals>
     <plurals name="minutes">
         <item quantity="one">%1$d minute</item>
