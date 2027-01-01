@@ -94,6 +94,9 @@ class LyricsRepository(private val context: Context, private val settings: JsonS
             return (root + "/" + id.substringAfter(':')).substringBeforeLast('/')
         }
 
+        /** Where the folder picker starts. */
+        val musicFolder: Uri = DocumentsContract.buildDocumentUri(STORAGE, "primary:Music")
+
         fun isOnPhone(tree: Uri) = tree.authority == STORAGE
 
         /** Lyrics among the tags of a file, in any of the usual places. */

@@ -13,15 +13,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -112,6 +117,7 @@ fun MiniPlayer(state: PlayerState, actions: Actions, onOpen: () -> Unit) {
                 .fillMaxWidth()
                 .clickable(onClickLabel = stringResource(R.string.open_now_playing), onClick = onOpen)
                 .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy < -12) onOpen() } }
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
@@ -360,7 +366,7 @@ fun rememberFolderPicker(actions: Actions): () -> Unit {
         app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         app.settings.update { it.copy(lyricsFolders = (it.lyricsFolders + tree.toString()).distinct()) }
     }
-    return { launcher.launch(null) }
+    return { launcher.launch(LyricsRepository.musicFolder) }
 }
 
 @Composable

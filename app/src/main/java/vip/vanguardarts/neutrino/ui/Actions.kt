@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import vip.vanguardarts.neutrino.R
 import vip.vanguardarts.neutrino.core.PlaylistEntry
@@ -66,6 +67,9 @@ class Actions(
     var menu by mutableStateOf<MenuTarget?>(null)
     var addTo by mutableStateOf<List<PlaylistEntry>?>(null)
     var sleepMenu by mutableStateOf(false)
+
+    /** Sent when the tab that is already open is tapped. */
+    val toTop = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     fun launch(block: suspend CoroutineScope.() -> Unit) {
         scope.launch(block = block)

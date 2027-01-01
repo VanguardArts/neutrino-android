@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -211,6 +212,7 @@ fun PlayButtons(tracks: List<Track>, actions: Actions, modifier: Modifier = Modi
 private fun SongsTab(songs: List<Track>, query: String, current: String?, selection: Selection, actions: Actions) {
     if (songs.isEmpty()) return NothingFound(query)
     val list = rememberLazyListState()
+    LaunchedEffect(list) { actions.toTop.collect { list.scrollToItem(0) } }
     LazyColumn(Modifier.fillMaxSize(), list) {
         item(key = "play") { PlayButtons(songs, actions, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
         item(key = "count") { SectionCaption(pluralStringResource(R.plurals.song_count, songs.size, songs.size)) }
@@ -228,9 +230,12 @@ private fun albumTarget(group: TrackGroup) =
 private fun AlbumsTab(library: Library, query: String, actions: Actions) {
     val albums = computed(library.tracks, query) { groupAlbums(filterTracksByAlbum(library.tracks, query)) } ?: return
     if (albums.isEmpty()) return NothingFound(query)
+    val grid = rememberLazyGridState()
+    LaunchedEffect(grid) { actions.toTop.collect { grid.scrollToItem(0) } }
     LazyVerticalGrid(
         GridCells.Adaptive(150.dp),
         Modifier.fillMaxSize(),
+        grid,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -291,7 +296,9 @@ private fun AlbumTile(group: TrackGroup, actions: Actions, modifier: Modifier = 
 private fun ArtistsTab(library: Library, query: String, actions: Actions) {
     val artists = computed(library.tracks, query) { groupArtists(filterTracksByArtist(library.tracks, query)) } ?: return
     if (artists.isEmpty()) return NothingFound(query)
-    LazyColumn(Modifier.fillMaxSize()) {
+    val list = rememberLazyListState()
+    LaunchedEffect(list) { actions.toTop.collect { list.scrollToItem(0) } }
+    LazyColumn(Modifier.fillMaxSize(), list) {
         items(artists, { it.key }) { group ->
             val title = groupTitle(group, false)
             val subtitle = artistSubtitle(group)

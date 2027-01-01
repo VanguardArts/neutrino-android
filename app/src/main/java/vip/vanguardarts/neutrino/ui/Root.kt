@@ -164,8 +164,10 @@ private fun Main(player: PlayerViewModel) {
                             NavigationBarItem(
                                 selected = tab == t,
                                 onClick = {
+                                    val stay = tab == t && !nav.popBackStack(HomeRoute, inclusive = false)
+                                    if (stay) actions.toTop.tryEmit(Unit)
+                                    if (tab != t) nav.popBackStack(HomeRoute, inclusive = false)
                                     tab = t
-                                    nav.popBackStack(HomeRoute, inclusive = false)
                                 },
                                 icon = { Glyph(t.icon, Modifier.size(22.dp)) },
                                 label = { Text(stringResource(t.label), maxLines = 1) },
