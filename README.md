@@ -10,6 +10,9 @@ Your music never leaves your phone: there is no account, no server and no
 tracking. Neutrino goes online only to look for its own updates, which you can
 turn off.
 
+> **Status: feature complete.** No new features are planned. Neutrino still gets
+> fixes for bugs, security problems and new Android versions.
+
 ## Screenshots
 
 | Songs | Now playing | Lyrics that follow the song |
