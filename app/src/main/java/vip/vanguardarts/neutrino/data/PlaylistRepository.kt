@@ -20,6 +20,8 @@ class PlaylistRepository(file: File, scope: CoroutineScope) {
         return id
     }
 
+    fun replaceAll(playlists: List<Playlist>) = store.update { playlists }
+
     /** Puts a track among the favorites, newest first, or takes it out. */
     fun setFavorite(entry: PlaylistEntry, favorite: Boolean) = store.update { all ->
         val old = all.firstOrNull { it.id == FAVORITES } ?: Playlist(FAVORITES, "")

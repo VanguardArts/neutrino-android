@@ -149,6 +149,15 @@
     <string name="replay_gain_text">Uses the ReplayGain tags in your files. “By album” keeps the quiet songs of an album quiet. Files without these tags play as they are.</string>
     <string name="lyrics_folders">Folders for .lrc files</string>
     <string name="remove_folder">Stop reading %1$s</string>
+    <string name="backup">Backup</string>
+    <string name="backup_save">Back up to a file</string>
+    <string name="backup_restore">Restore from a file</string>
+    <string name="backup_text">Saves your playlists, favorites, listening history and settings, but not the music itself. Keep the file somewhere other than this phone.</string>
+    <string name="backup_done">Backup saved</string>
+    <string name="restore">Restore</string>
+    <string name="restore_title">Restore this backup?</string>
+    <string name="restore_done">Backup restored</string>
+    <string name="restore_failed">This isn’t a Neutrino backup, or it can’t be read</string>
     <string name="updates">Updates</string>
     <string name="update">Update</string>
     <string name="later">Later</string>
@@ -182,6 +191,10 @@
     <plurals name="play_count">
         <item quantity="one">%1$d play</item>
         <item quantity="other">%1$d plays</item>
+    </plurals>
+    <plurals name="restore_text">
+        <item quantity="one">It has %1$d playlist. It replaces the playlists, favorites, listening history and settings you have now.</item>
+        <item quantity="other">It has %1$d playlists. They replace the playlists, favorites, listening history and settings you have now.</item>
     </plurals>
     <plurals name="minutes">
         <item quantity="one">%1$d minute</item>
