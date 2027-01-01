@@ -16,11 +16,11 @@ turn off.
 | --- | --- | --- |
 | ![List of songs with the player below](docs/screenshots/songs.png) | ![Player with a large cover](docs/screenshots/now-playing.png) | ![Lyrics with the current line marked](docs/screenshots/lyrics.png) |
 
-| Albums, dark theme | Equalizer | Playlist |
-| --- | --- | --- |
-| ![Grid of album covers in the dark theme](docs/screenshots/albums-dark.png) | ![Ten equalizer bands](docs/screenshots/equalizer.png) | ![A playlist](docs/screenshots/playlist.png) |
+| Folders | Playlists | Albums, dark theme | Equalizer |
+| --- | --- | --- | --- |
+| ![Folders with music](docs/screenshots/folders.png) | ![Favorites, recently added, most played and a playlist](docs/screenshots/playlists.png) | ![Grid of album covers in the dark theme](docs/screenshots/albums-dark.png) | ![Ten equalizer bands](docs/screenshots/equalizer.png) |
 
-<sub>Neutrino 1.0.0 on Android 14, with made-up sample music.</sub>
+<sub>Neutrino 1.2.0 on Android 14, with made-up sample music.</sub>
 
 ## Features
 
