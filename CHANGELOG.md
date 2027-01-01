@@ -3,6 +3,12 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2027-01-01
+
+- **Folders:** a new tab to browse the folders with music on the phone and its
+  memory card, and to play a whole folder. **Go to folder** in a song's menu
+  shows where its file is.
+
 ## [1.0.0] - 2027-01-01
 
 The first version of Neutrino for Android.
