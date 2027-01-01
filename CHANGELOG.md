@@ -3,7 +3,7 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.3.0] - 2027-01-01
 
 - **Android Auto:** playlists, albums, artists and folders on the car's screen,
   with search. Android Auto has to be told once to show apps from outside Google
