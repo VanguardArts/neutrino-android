@@ -15,4 +15,6 @@ data class Settings(
     val eqGains: List<Float> = Eq.FLAT,
     /** Folders the user opened for `.lrc` files, as document tree addresses. */
     val lyricsFolders: List<String> = emptyList(),
+    /** Whether to look for a new version when the app is opened. */
+    val autoUpdateCheck: Boolean = true,
 )

@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val appVersion = "1.0.0"
+
 android {
     namespace = "vip.vanguardarts.neutrino"
     compileSdk = 37
@@ -12,8 +14,9 @@ android {
         applicationId = "vip.vanguardarts.neutrino"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        // 1.2.3 becomes 10203, so that it always goes up with the version.
+        versionCode = appVersion.split(".").fold(0) { code, part -> code * 100 + part.toInt() }
+        versionName = appVersion
     }
 
     buildTypes {

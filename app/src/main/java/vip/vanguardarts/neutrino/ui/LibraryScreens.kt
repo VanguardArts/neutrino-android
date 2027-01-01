@@ -97,6 +97,7 @@ fun HomeScreen(tab: Tab, search: String?, onSearch: (String?) -> Unit, actions: 
                 SelectionBar(selection, actions, songs.orEmpty().map { it.toEntry() }, library.byPath)
             search != null && tab != Tab.PLAYLISTS -> SearchBar(search, onSearch)
             else -> Bar(stringResource(tab.label)) {
+                UpdateButton(actions)
                 if (tab == Tab.PLAYLISTS) {
                     PlaylistsBarActions(actions)
                 } else {

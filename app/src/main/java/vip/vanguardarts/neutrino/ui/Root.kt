@@ -207,4 +207,5 @@ private fun Main(player: PlayerViewModel) {
         }
     }
     ActionSheets(actions)
+    UpdateHost(actions)
 }

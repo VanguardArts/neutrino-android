@@ -67,6 +67,7 @@ class Actions(
     var menu by mutableStateOf<MenuTarget?>(null)
     var addTo by mutableStateOf<List<PlaylistEntry>?>(null)
     var sleepMenu by mutableStateOf(false)
+    var updateDialog by mutableStateOf(false)
 
     /** Sent when the tab that is already open is tapped. */
     val toTop = MutableSharedFlow<Unit>(extraBufferCapacity = 1)

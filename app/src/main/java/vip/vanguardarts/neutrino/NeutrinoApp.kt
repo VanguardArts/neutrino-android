@@ -14,6 +14,7 @@ import vip.vanguardarts.neutrino.data.LibraryRepository
 import vip.vanguardarts.neutrino.data.LyricsRepository
 import vip.vanguardarts.neutrino.data.PlaylistRepository
 import vip.vanguardarts.neutrino.data.Settings
+import vip.vanguardarts.neutrino.data.Updater
 import vip.vanguardarts.neutrino.playback.PlaybackEvents
 import vip.vanguardarts.neutrino.playback.SleepTimer
 
@@ -28,6 +29,7 @@ class NeutrinoApp : Application() {
     val playlists by lazy { PlaylistRepository(filesDir.resolve("playlists.json"), scope) }
     val lyrics by lazy { LyricsRepository(this, settings) }
     val artwork by lazy { ArtworkLoader(contentResolver) }
+    val updater by lazy { Updater(this, settings, scope) }
     val sleepTimer = SleepTimer()
     val events = PlaybackEvents()
 

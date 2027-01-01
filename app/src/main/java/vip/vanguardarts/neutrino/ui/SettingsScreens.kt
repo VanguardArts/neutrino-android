@@ -186,6 +186,8 @@ fun SettingsScreen(actions: Actions) {
             }
             SheetRow(R.drawable.ic_folder, stringResource(R.string.choose_folder), onClick = pick)
 
+            UpdateSettings(actions)
+
             SectionCaption(stringResource(R.string.about), Modifier.padding(top = 16.dp))
             Paragraph(stringResource(R.string.app_name), stringResource(R.string.version, BuildConfig.VERSION_NAME))
             Paragraph(stringResource(R.string.privacy), stringResource(R.string.privacy_text))
