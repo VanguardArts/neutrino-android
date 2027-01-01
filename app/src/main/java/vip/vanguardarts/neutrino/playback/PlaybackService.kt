@@ -1,0 +1,415 @@
+@file:OptIn(UnstableApi::class)
+
+package vip.vanguardarts.neutrino.playback
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder.UnshuffledShuffleOrder
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.ControllerInfo
+import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
+import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import vip.vanguardarts.neutrino.MainActivity
+import vip.vanguardarts.neutrino.NeutrinoApp
+import vip.vanguardarts.neutrino.R
+import vip.vanguardarts.neutrino.core.PlayOrder
+import vip.vanguardarts.neutrino.core.RestoredQueue
+import vip.vanguardarts.neutrino.core.SavedPosition
+import vip.vanguardarts.neutrino.core.SavedQueue
+import vip.vanguardarts.neutrino.core.Track
+import vip.vanguardarts.neutrino.core.restoreQueue
+import vip.vanguardarts.neutrino.data.JsonStore
+import vip.vanguardarts.neutrino.data.LyricsRepository
+import vip.vanguardarts.neutrino.data.contentUri
+import vip.vanguardarts.neutrino.neutrino
+
+private const val QUEUE_ID = "vip.vanguardarts.neutrino.QUEUE_ID"
+
+/** Tells apart two entries of the queue that are the same track. */
+val MediaItem.queueId: String
+    get() = mediaMetadata.extras?.getString(QUEUE_ID) ?: mediaId
+
+private fun Track.toMediaItem(): MediaItem {
+    val uri = contentUri()
+    return MediaItem.Builder()
+        .setMediaId(path)
+        .setUri(uri)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album)
+                .setAlbumArtist(albumArtist)
+                .setDurationMs(durationMs)
+                .setArtworkUri(uri)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                .setIsPlayable(true)
+                .setIsBrowsable(false)
+                .setExtras(Bundle().apply { putString(QUEUE_ID, UUID.randomUUID().toString()) })
+                .build(),
+        )
+        .build()
+}
+
+/**
+ * Plays music, also with the screen off. The player's playlist is always in the
+ * order that is heard: shuffling rearranges it (see [PlayOrder]), so "play next"
+ * and the queue screen work the same either way.
+ */
+class PlaybackService : MediaSessionService() {
+    private lateinit var app: NeutrinoApp
+    private lateinit var player: ExoPlayer
+    private lateinit var session: MediaSession
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val equalizer = EqAudioProcessor()
+
+    /** Opened off the main thread, before anything is saved. */
+    private var queueStore: JsonStore<SavedQueue>? = null
+    private var positionStore: JsonStore<SavedPosition>? = null
+
+    /** With shuffle on: the ids of the queue as it was before. */
+    private var original: List<String> = emptyList()
+
+    /** Tracks in a row that could not be played. */
+    private var failures = 0
+    private var ticker: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        app = neutrino
+        player = ExoPlayer.Builder(this, Renderers(this, equalizer))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    this,
+                    DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true),
+                ),
+            )
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true, // pause for calls and other players
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
+        player.setShuffleOrder(UnshuffledShuffleOrder(0))
+        player.addListener(PlayerListener())
+
+        val open = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        session = MediaSession.Builder(this, player)
+            .setCallback(Callback())
+            .setSessionActivity(open)
+            .setBitmapLoader(app.artwork)
+            .build()
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this).build()
+                .apply { setSmallIcon(R.drawable.ic_logo) },
+        )
+
+        scope.launch {
+            app.settings.state.collect { equalizer.gains = it.eqGains.takeIf { _ -> it.eqEnabled } }
+        }
+        scope.launch { runSleepTimer() }
+        scope.launch {
+            val saved = loadSaved()
+            if (saved != null && player.mediaItemCount == 0) {
+                val start = adopt(saved)
+                player.setMediaItems(start.mediaItems, start.startIndex, start.startPositionMs)
+                player.prepare()
+            }
+        }
+    }
+
+    override fun onGetSession(controllerInfo: ControllerInfo): MediaSession = session
+
+    override fun onDestroy() {
+        savePosition()
+        app.sleepTimer.cancel()
+        scope.cancel()
+        session.release()
+        player.release()
+        super.onDestroy()
+    }
+
+    // The queue
+
+    private fun items(): List<MediaItem> = List(player.mediaItemCount, player::getMediaItemAt)
+
+    /**
+     * What a controller asks to play. Only the phone's own music is accepted, and
+     * by its path alone, as any app may connect.
+     */
+    private fun resolve(items: List<MediaItem>): List<MediaItem> {
+        val library = app.library.state.value.byPath
+        return items.mapNotNull { library[it.mediaId]?.toMediaItem() }
+    }
+
+    /** Puts the queue in the order of [ids] without disturbing the current track. */
+    private fun rearrange(ids: List<String>) {
+        val now = player.currentMediaItem?.queueId ?: return
+        val byId = items().associateBy { it.queueId }
+        val ordered = ids.mapNotNull(byId::get)
+        val at = ordered.indexOfFirst { it.queueId == now }
+        if (at < 0 || ordered.size != player.mediaItemCount) return
+        player.removeMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount)
+        player.removeMediaItems(0, player.currentMediaItemIndex)
+        player.addMediaItems(0, ordered.subList(0, at))
+        player.addMediaItems(ordered.subList(at + 1, ordered.size))
+    }
+
+    private fun onShuffle(enabled: Boolean) {
+        val ids = items().map { it.queueId }
+        if (enabled) {
+            original = ids
+            rearrange(PlayOrder.shuffle(ids, player.currentMediaItemIndex))
+        } else {
+            rearrange(PlayOrder.unshuffle(ids, player.currentMediaItemIndex, original))
+            original = emptyList()
+        }
+    }
+
+    private inner class Callback : MediaSession.Callback {
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: ControllerInfo,
+            mediaItems: List<MediaItem>,
+        ): ListenableFuture<List<MediaItem>> = Futures.immediateFuture(resolve(mediaItems))
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: ControllerInfo,
+            mediaItems: List<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaItemsWithStartPosition> {
+            val wanted = mediaItems.getOrNull(startIndex)?.mediaId
+            val before = mediaItems.take(startIndex.coerceAtLeast(0)).count { it.mediaId == wanted }
+            val items = resolve(mediaItems)
+            val start = if (wanted == null) {
+                C.INDEX_UNSET
+            } else {
+                items.withIndex().filter { it.value.mediaId == wanted }.getOrNull(before)?.index
+                    ?: C.INDEX_UNSET
+            }
+            if (!player.shuffleModeEnabled || items.isEmpty()) {
+                original = emptyList()
+                return Futures.immediateFuture(MediaItemsWithStartPosition(items, start, startPositionMs))
+            }
+            original = items.map { it.queueId }
+            val byId = items.associateBy { it.queueId }
+            val shuffled = PlayOrder.shuffle(original, start).map(byId::getValue)
+            return Futures.immediateFuture(MediaItemsWithStartPosition(shuffled, 0, startPositionMs))
+        }
+
+        /** Play was pressed on a headset or the lock screen with nothing loaded. */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaItemsWithStartPosition> {
+            val result = SettableFuture.create<MediaItemsWithStartPosition>()
+            scope.launch {
+                val saved = withTimeoutOrNull(8_000) { loadSaved() }
+                if (saved != null) {
+                    result.set(adopt(saved))
+                } else {
+                    result.setException(IllegalStateException("nothing to resume"))
+                }
+            }
+            return result
+        }
+    }
+
+    // Kept between runs
+
+    private suspend fun loadSaved(): RestoredQueue? {
+        if (queueStore == null) {
+            val (queue, position) = withContext(Dispatchers.IO) {
+                Pair(
+                    JsonStore(filesDir.resolve("queue.json"), SavedQueue.serializer(), SavedQueue(), app.scope),
+                    JsonStore(
+                        filesDir.resolve("position.json"), SavedPosition.serializer(), SavedPosition(), app.scope,
+                    ),
+                )
+            }
+            if (queueStore == null) {
+                queueStore = queue
+                positionStore = position
+            }
+        }
+        val queue = queueStore!!.value
+        val position = positionStore!!.value
+        if (queue.paths.isEmpty()) return null
+        return restoreQueue(queue, position, app.library.awaitLoaded().byPath)
+    }
+
+    private fun adopt(saved: RestoredQueue): MediaItemsWithStartPosition {
+        val items = saved.tracks.map { it.toMediaItem() }
+        original = saved.original.orEmpty().map { items[it].queueId }
+        player.repeatMode = queueStore!!.value.repeat.takeIf { it in 0..2 } ?: Player.REPEAT_MODE_OFF
+        // With no queue yet, this does not rearrange anything.
+        if (player.mediaItemCount == 0) {
+            val order = original
+            player.shuffleModeEnabled = saved.original != null
+            original = order
+        }
+        return MediaItemsWithStartPosition(items, saved.index, saved.positionMs)
+    }
+
+    private fun saveQueue() {
+        val store = queueStore ?: return
+        // An empty queue at the start means that the saved one is still being read.
+        if (player.mediaItemCount == 0) return
+        val items = items()
+        val place = items.withIndex().associate { it.value.queueId to it.index }
+        val saved = SavedQueue(
+            paths = items.map { it.mediaId },
+            original = if (player.shuffleModeEnabled) original.mapNotNull(place::get) else null,
+            repeat = player.repeatMode,
+        )
+        store.update { saved }
+    }
+
+    private fun savePosition() {
+        val path = player.currentMediaItem?.mediaId ?: return
+        val at = SavedPosition(player.currentMediaItemIndex, path, player.currentPosition)
+        positionStore?.update { at }
+    }
+
+    private suspend fun runSleepTimer() = app.sleepTimer.state.collectLatest { sleep ->
+        player.pauseAtEndOfMediaItems = sleep == Sleep.EndOfTrack
+        if (sleep is Sleep.Until) {
+            while (SystemClock.elapsedRealtime() < sleep.at) delay(1000)
+            player.pause()
+            app.sleepTimer.cancel()
+        }
+    }
+
+    private inner class PlayerListener : Player.Listener {
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            onShuffle(shuffleModeEnabled)
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                )
+            ) {
+                saveQueue()
+            }
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                )
+            ) {
+                savePosition()
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            ticker?.cancel()
+            if (!isPlaying) return
+            failures = 0
+            ticker = scope.launch {
+                while (isActive) {
+                    delay(5000)
+                    savePosition()
+                }
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) app.sleepTimer.cancel()
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            val path = player.currentMediaItem?.mediaId ?: return
+            if (tracks.isEmpty) return
+            val text = tracks.groups.firstNotNullOfOrNull { group ->
+                (0 until group.length).firstNotNullOfOrNull { i ->
+                    group.getTrackFormat(i).metadata?.let(LyricsRepository::inTags)
+                }
+            }
+            app.lyrics.embedded.value = path to text
+        }
+
+        /** Goes on with the next track, unless everything fails. */
+        override fun onPlayerError(error: PlaybackException) {
+            Log.w("Playback", "could not play a track: ${error.errorCodeName}", error)
+            val title = player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
+            app.events.reportUnplayable(title)
+            failures++
+            if (player.playWhenReady && player.hasNextMediaItem() &&
+                failures < minOf(player.mediaItemCount, MAX_FAILURES)
+            ) {
+                player.seekToNextMediaItem()
+                player.prepare()
+            } else {
+                player.pause()
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_FAILURES = 20
+    }
+}
+
+/** Only plays sound, and runs it through the equalizer. */
+private class Renderers(context: Context, private val equalizer: EqAudioProcessor) :
+    DefaultRenderersFactory(context) {
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParams: Boolean,
+    ): AudioSink = DefaultAudioSink.Builder(context)
+        .setAudioProcessors(arrayOf(equalizer))
+        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+        .build()
+}

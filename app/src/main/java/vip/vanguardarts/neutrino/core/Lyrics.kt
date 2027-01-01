@@ -56,3 +56,29 @@ fun parseLyrics(source: String): Lyrics? {
     val lines = plain.dropWhile { it.isEmpty() }.dropLastWhile { it.isEmpty() }
     return if (lines.isEmpty()) null else Lyrics(false, lines.map { LyricsLine(null, it) })
 }
+
+/**
+ * The text of an ID3 lyrics frame: how it is encoded, a language, a description
+ * and then the lyrics.
+ */
+fun decodeUslt(data: ByteArray): String? {
+    if (data.size < 5) return null
+    val charset = when (data[0].toInt()) {
+        0 -> Charsets.ISO_8859_1
+        1 -> Charsets.UTF_16
+        2 -> Charsets.UTF_16BE
+        3 -> Charsets.UTF_8
+        else -> return null
+    }
+    val wide = data[0].toInt() in 1..2
+    var i = 4
+    if (wide) {
+        while (i + 1 < data.size && (data[i].toInt() != 0 || data[i + 1].toInt() != 0)) i += 2
+        i += 2
+    } else {
+        while (i < data.size && data[i].toInt() != 0) i++
+        i += 1
+    }
+    if (i >= data.size) return null
+    return String(data, i, data.size - i, charset).trimEnd('\u0000').ifBlank { null }
+}
