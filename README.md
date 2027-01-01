@@ -40,13 +40,14 @@ turn off.
   stamps follow the song.
 - **Equalizer:** ten bands, with the presets of the desktop app.
 - **Even volume:** uses the ReplayGain tags in your files, by song or by album.
+- **Android Auto:** playlists, albums, artists and folders on the car's screen,
+  with search, shuffle, repeat and favorites. See [In the car](#in-the-car).
 - **Home screen widget**, and **Open with Neutrino** in file managers.
 - **Back up and restore** playlists and settings in one file.
 - **Sleep timer**, light and dark themes.
 - **Updates:** an Update button appears when there is a new version.
 
-Not included: tag editing, a visualizer, Android Auto and syncing with the
-desktop.
+Not included: tag editing, a visualizer and syncing with the desktop.
 
 ## Install
 
@@ -61,6 +62,21 @@ You need Android 10 or newer. Neutrino is not on Google Play.
 The app is signed by us. To check a download, run
 `apksigner verify --print-certs Neutrino-<version>.apk`; the SHA-256 digest of the
 certificate must be the one in [scripts/certificate.sha256](scripts/certificate.sha256).
+
+## In the car
+
+Android Auto hides apps that do not come from Google Play until you allow them
+once:
+
+1. On your phone, open **Settings** and search for **Android Auto**.
+2. Scroll down to **Version** and tap it until Android Auto offers the developer
+   settings. Accept.
+3. Open the menu **⋮ → Developer settings** and turn on **Unknown sources**.
+4. Connect to the car again. If Neutrino is not there, look under **Customize
+   launcher** in the Android Auto settings.
+
+The names can differ a little between phones. Open Neutrino on the phone once
+before you drive, and allow access to your music.
 
 ## Update
 
@@ -91,6 +107,9 @@ Neutrino has no accounts, ads or tracking. It counts how often you listen to a
 song, for the Most played list; the counts stay on your phone, and you can clear
 them in that list's menu. Playlists and settings are left out of
 cloud backups; they move only when you copy one phone directly to another.
+
+Android Auto, the system, and apps that you let read your music can see the
+library and control playback. Other apps cannot see it.
 
 The only thing it does online is look for its own updates. When you open the app,
 at most every six hours, it downloads the small file `latest.json` from this

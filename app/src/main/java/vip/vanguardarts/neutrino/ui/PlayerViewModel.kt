@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import vip.vanguardarts.neutrino.core.Track
 import vip.vanguardarts.neutrino.data.isOpenedFile
 import vip.vanguardarts.neutrino.playback.PlaybackService
+import vip.vanguardarts.neutrino.playback.nextRepeatMode
 import vip.vanguardarts.neutrino.playback.queueId
 
 data class QueueEntry(val id: String, val path: String, val title: String, val artist: String?)
@@ -123,6 +124,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         it.play()
     }
 
+    /** Plays what someone asked for by voice; with no words, whatever was on. */
+    fun playSpoken(words: String) = run {
+        it.setMediaItem(
+            MediaItem.Builder()
+                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery(words).build())
+                .build(),
+        )
+        it.prepare()
+        it.play()
+    }
+
     fun playShuffled(tracks: List<Track>) = run {
         if (tracks.isEmpty()) return@run
         it.shuffleModeEnabled = true
@@ -140,11 +152,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleShuffle() = run { it.shuffleModeEnabled = !it.shuffleModeEnabled }
 
     fun cycleRepeat() = run {
-        it.repeatMode = when (it.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
-        }
+        it.repeatMode = nextRepeatMode(it.repeatMode)
     }
 
     fun playNext(tracks: List<Track>) = run {

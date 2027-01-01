@@ -32,7 +32,10 @@ data class Library(
     val folders: Folder by lazy { groupFolders(tracks) }
 }
 
-fun Track.contentUri(): Uri =
+fun Track.contentUri(): Uri = trackUri(mediaId)
+
+/** The address of a track by its id in Android's media library. */
+fun trackUri(mediaId: Long): Uri =
     ContentUris.withAppendedId(Media.getContentUri(MediaStore.VOLUME_EXTERNAL), mediaId)
 
 /** The music Android's media library knows of. Android itself watches the files. */

@@ -1,6 +1,5 @@
 package vip.vanguardarts.neutrino.ui
 
-import android.os.storage.StorageManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
@@ -35,21 +34,13 @@ import vip.vanguardarts.neutrino.core.find
 import vip.vanguardarts.neutrino.core.search
 import vip.vanguardarts.neutrino.core.storageRoot
 import vip.vanguardarts.neutrino.core.toEntry
+import vip.vanguardarts.neutrino.data.folderName
 import vip.vanguardarts.neutrino.neutrino
-import java.io.File
 
-/** The folder's name; for a storage, what Android calls it, such as "SD card". */
 @Composable
 private fun folderName(path: String): String {
     val context = LocalContext.current
-    return remember(path) {
-        val storage = if (path == storageRoot(path)) {
-            context.getSystemService(StorageManager::class.java)?.getStorageVolume(File(path))?.getDescription(context)
-        } else {
-            null
-        }
-        storage ?: path.substringAfterLast('/')
-    }
+    return remember(path) { context.folderName(path) }
 }
 
 /** Where something is, such as "Music › Jazz", without the storage. */
