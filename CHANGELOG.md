@@ -3,6 +3,14 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- **Android Auto:** playlists, albums, artists and folders on the car's screen,
+  with search. Android Auto has to be told once to show apps from outside Google
+  Play; the README says how.
+- **Shuffle and favorite** buttons in the notification and on the lock screen.
+- **Ask for music by voice** where the phone's assistant supports it.
+
 ## [1.2.0] - 2027-01-01
 
 - **Favorites, recently added and most played**, on the Playlists tab. Tap the
