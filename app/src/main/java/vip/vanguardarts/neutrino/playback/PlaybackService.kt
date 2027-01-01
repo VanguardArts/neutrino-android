@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
@@ -96,6 +98,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaSession
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val handler = Handler(Looper.getMainLooper())
     private val equalizer = EqAudioProcessor()
 
     /** Opened off the main thread, before anything is saved. */
@@ -168,6 +171,7 @@ class PlaybackService : MediaSessionService() {
         savePosition()
         app.sleepTimer.cancel()
         scope.cancel()
+        handler.removeCallbacks(applyShuffle)
         session.release()
         player.release()
         super.onDestroy()
@@ -199,9 +203,9 @@ class PlaybackService : MediaSessionService() {
         player.addMediaItems(ordered.subList(at + 1, ordered.size))
     }
 
-    private fun onShuffle(enabled: Boolean) {
+    private val applyShuffle = Runnable {
         val ids = items().map { it.queueId }
-        if (enabled) {
+        if (player.shuffleModeEnabled) {
             original = ids
             rearrange(PlayOrder.shuffle(ids, player.currentMediaItemIndex))
         } else {
@@ -227,6 +231,8 @@ class PlaybackService : MediaSessionService() {
             val wanted = mediaItems.getOrNull(startIndex)?.mediaId
             val before = mediaItems.take(startIndex.coerceAtLeast(0)).count { it.mediaId == wanted }
             val items = resolve(mediaItems)
+            // The new list is put in order below.
+            handler.removeCallbacks(applyShuffle)
             val start = if (wanted == null) {
                 C.INDEX_UNSET
             } else {
@@ -289,12 +295,9 @@ class PlaybackService : MediaSessionService() {
         val items = saved.tracks.map { it.toMediaItem() }
         original = saved.original.orEmpty().map { items[it].queueId }
         player.repeatMode = queueStore!!.value.repeat.takeIf { it in 0..2 } ?: Player.REPEAT_MODE_OFF
-        // With no queue yet, this does not rearrange anything.
-        if (player.mediaItemCount == 0) {
-            val order = original
-            player.shuffleModeEnabled = saved.original != null
-            original = order
-        }
+        player.shuffleModeEnabled = saved.original != null
+        // It was saved in the order it is heard.
+        handler.removeCallbacks(applyShuffle)
         return MediaItemsWithStartPosition(items, saved.index, saved.positionMs)
     }
 
@@ -302,6 +305,8 @@ class PlaybackService : MediaSessionService() {
         val store = queueStore ?: return
         // An empty queue at the start means that the saved one is still being read.
         if (player.mediaItemCount == 0) return
+        // A shuffle about to be applied will be saved then, with the order before it.
+        if (handler.hasCallbacks(applyShuffle)) return
         val items = items()
         val place = items.withIndex().associate { it.value.queueId to it.index }
         val saved = SavedQueue(
@@ -329,7 +334,9 @@ class PlaybackService : MediaSessionService() {
 
     private inner class PlayerListener : Player.Listener {
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            onShuffle(shuffleModeEnabled)
+            // Not in here: the session must first hear of this change alone.
+            handler.removeCallbacks(applyShuffle)
+            handler.post(applyShuffle)
         }
 
         override fun onEvents(player: Player, events: Player.Events) {

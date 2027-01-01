@@ -4,6 +4,9 @@
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M18.5 4.5v15a1 1 0 0 1-1.53.85l-11.5-7.5a1 1 0 0 1 0-1.7l11.5-7.5a1 1 0 0 1 1.53.85Z M5 4.5h0a1 1 0 0 1 1 1v13a1 1 0 0 1 -1 1h0a1 1 0 0 1 -1 -1v-13a1 1 0 0 1 1 -1Z"
+        android:pathData="M18.5 4.5v15a1 1 0 0 1-1.53.85l-11.5-7.5a1 1 0 0 1 0-1.7l11.5-7.5a1 1 0 0 1 1.53.85Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M5 4.5h0a1 1 0 0 1 1 1v13a1 1 0 0 1 -1 1h0a1 1 0 0 1 -1 -1v-13a1 1 0 0 1 1 -1Z"
         android:fillColor="#FFFFFFFF" />
 </vector>

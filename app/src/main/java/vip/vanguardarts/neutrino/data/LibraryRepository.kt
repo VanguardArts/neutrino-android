@@ -109,7 +109,7 @@ class LibraryRepository(private val context: Context, scope: CoroutineScope) {
                     title = text(Media.TITLE)
                         ?: path.substringAfterLast('/').substringBeforeLast('.'),
                     artist = text(Media.ARTIST),
-                    album = text(Media.ALBUM),
+                    album = text(Media.ALBUM)?.takeUnless { isPlaceholderAlbum(it, path) },
                     albumArtist = albumArtist?.let(::text),
                     year = number(Media.YEAR),
                     trackNumber = place?.let { it % 1000 }?.takeIf { it > 0 },
@@ -122,6 +122,16 @@ class LibraryRepository(private val context: Context, scope: CoroutineScope) {
     }
 
     companion object {
+        /**
+         * Without an album tag, Android gives the name of the folder. That helps in
+         * `Music/Artist/Album`, but `Music` or `Download` is not an album.
+         */
+        fun isPlaceholderAlbum(album: String, path: String): Boolean {
+            val folder = path.substringBeforeLast('/')
+            val root = if (path.startsWith("/storage/emulated/")) 5 else 4
+            return folder.count { it == '/' } < root && folder.substringAfterLast('/') == album
+        }
+
         val PERMISSION: String =
             if (Build.VERSION.SDK_INT >= 33) {
                 Manifest.permission.READ_MEDIA_AUDIO

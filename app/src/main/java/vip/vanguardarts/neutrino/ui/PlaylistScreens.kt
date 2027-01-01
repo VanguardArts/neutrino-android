@@ -7,6 +7,8 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -309,6 +312,8 @@ fun PlaylistScreen(route: PlaylistRoute, actions: Actions) {
 fun DragHandle(modifier: Modifier) = Glyph(
     R.drawable.ic_drag,
     modifier
+        // Holding the handle still must not select the row.
+        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }
         .size(44.dp)
         .padding(12.dp),
     MaterialTheme.colorScheme.onSurfaceVariant,

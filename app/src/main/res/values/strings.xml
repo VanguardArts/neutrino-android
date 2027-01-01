@@ -53,7 +53,6 @@
     <string name="seek">Position in the song</string>
     <string name="now_playing">Now playing</string>
     <string name="open_now_playing">Open now playing</string>
-    <string name="artwork">Artwork</string>
     <string name="cannot_play">Can’t play “%1$s”</string>
 
     <string name="play_next">Play next</string>
@@ -61,9 +60,8 @@
     <string name="add_to_playlist">Add to playlist</string>
     <string name="go_to_album">Go to album</string>
     <string name="go_to_artist">Go to artist</string>
-    <string name="select">Select</string>
     <string name="select_all">Select all</string>
-    <string name="selected">%1$d selected</string>
+    <string name="selected_count">Selected: %1$d</string>
 
     <string name="queue">Queue</string>
     <string name="queue_empty">Nothing is queued</string>
@@ -95,7 +93,7 @@
     <string name="import_none">None of the songs in this file are on your phone</string>
     <string name="import_not_playlist">This isn’t an M3U playlist</string>
     <string name="import_all">Imported “%1$s”</string>
-    <string name="import_some">Imported “%1$s”: found %2$d of %3$d songs</string>
+    <string name="import_some">Imported “%1$s”. Songs found: %2$d of %3$d</string>
     <string name="import_failed">Couldn’t read the file</string>
     <string name="export_done">Playlist exported</string>
     <string name="export_failed">Couldn’t write the file</string>
@@ -119,7 +117,7 @@
     <string name="preset_treble">Treble</string>
     <string name="preset_vocal">Vocal</string>
     <string name="preset_rock">Rock</string>
-    <string name="band_hz">%1$d hertz</string>
+    <string name="band_hz">%1$d Hz</string>
     <string name="decibels">%1$s dB</string>
 
     <string name="theme">Theme</string>

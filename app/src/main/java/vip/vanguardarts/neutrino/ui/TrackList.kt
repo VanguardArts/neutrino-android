@@ -59,7 +59,7 @@ fun SelectionBar(
     val chosen = entries.filter { it.path in selection.paths }
     val tracks = chosen.mapNotNull { library[it.path] }
     TopAppBar(
-        title = { Text(stringResource(R.string.selected, chosen.size), style = MaterialTheme.typography.titleMedium) },
+        title = { Text(stringResource(R.string.selected_count, chosen.size), style = MaterialTheme.typography.titleMedium) },
         navigationIcon = { GlyphButton(R.drawable.ic_close, stringResource(R.string.close), selection::clear) },
         actions = {
             GlyphButton(R.drawable.ic_check, stringResource(R.string.select_all), { selection.set(entries.map { it.path }) })
