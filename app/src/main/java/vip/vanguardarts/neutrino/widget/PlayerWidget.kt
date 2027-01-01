@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import vip.vanguardarts.neutrino.MainActivity
 import vip.vanguardarts.neutrino.R
@@ -31,7 +33,7 @@ data class WidgetState(val path: String, val title: String, val artist: String?,
 /** The player on the home screen. */
 class PlayerWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = async(context) {
-        show(context, lastState ?: savedState(context))
+        draw(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -89,12 +91,18 @@ class PlayerWidget : AppWidgetProvider() {
         private const val COVER_SIZE = 240
 
         private var lastState: WidgetState? = null
+        private val drawing = Mutex()
 
         /** Called by the playback service when something changes. */
         suspend fun update(context: Context, state: WidgetState) {
             if (state == lastState) return
             lastState = state
-            show(context, state)
+            draw(context)
+        }
+
+        /** One at a time, and always the latest state: loading a cover can take longer than the next change. */
+        private suspend fun draw(context: Context) = drawing.withLock {
+            show(context, lastState ?: savedState(context))
         }
 
         /** What was playing when the app last ran. */
