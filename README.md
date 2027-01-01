@@ -4,7 +4,23 @@ A private music player for the music on your phone. It is the companion of
 [Neutrino for the desktop](https://github.com/VanguardArts/neutrino), made by
 [Vanguard Arts SRL](https://vanguardarts.vip/).
 
-**Status:** version 1.0.0 is in development and has not been released.
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+
+Your music never leaves your phone: there is no account, no server and no
+tracking. Neutrino goes online only to look for its own updates, which you can
+turn off.
+
+## Screenshots
+
+| Songs | Now playing | Lyrics that follow the song |
+| --- | --- | --- |
+| ![List of songs with the player below](docs/screenshots/songs.png) | ![Player with a large cover](docs/screenshots/now-playing.png) | ![Lyrics with the current line marked](docs/screenshots/lyrics.png) |
+
+| Albums, dark theme | Equalizer | Playlist |
+| --- | --- | --- |
+| ![Grid of album covers in the dark theme](docs/screenshots/albums-dark.png) | ![Ten equalizer bands](docs/screenshots/equalizer.png) | ![A playlist](docs/screenshots/playlist.png) |
+
+<sub>Neutrino 1.0.0 on Android 14, with made-up sample music.</sub>
 
 ## Features
 
@@ -20,9 +36,41 @@ A private music player for the music on your phone. It is the companion of
   stamps follow the song.
 - **Equalizer:** ten bands, with the presets of the desktop app.
 - **Sleep timer**, light and dark themes.
+- **Updates:** an Update button appears when there is a new version.
 
 Not included: tag editing, a visualizer, ReplayGain, Android Auto and syncing
 with the desktop.
+
+## Install
+
+You need Android 10 or newer. Neutrino is not on Google Play.
+
+1. On your phone, download `Neutrino-<version>.apk` from the
+   [latest release](https://github.com/VanguardArts/neutrino-android/releases/latest).
+2. Open it, and allow your browser or file manager to install apps when Android
+   asks. Google Play Protect may warn that it does not know the app.
+3. Open Neutrino and allow access to your music.
+
+The app is signed by us. To check a download, run
+`apksigner verify --print-certs Neutrino-<version>.apk`; the SHA-256 digest of the
+certificate must be the one in [scripts/certificate.sha256](scripts/certificate.sha256).
+
+## Update
+
+Neutrino looks for a new version when you open it, and shows an **Update** button.
+Tap it to read what is new and install it. Android may ask you to confirm, and the
+first time to allow Neutrino to install apps. Playlists and settings are kept.
+
+You can also check under **Settings → Updates**, or install a newer APK over the
+old one.
+
+## Uninstall
+
+> ⚠️ **Export your playlists first.** Uninstalling deletes your playlists and
+> settings. Open a playlist, then **More options → Export M3U**. Your music files
+> are not touched.
+
+Hold the Neutrino icon, then choose **App info → Uninstall**.
 
 ## Formats
 
@@ -32,19 +80,22 @@ WavPack and Monkey's Audio do not play.
 
 ## Privacy
 
-Neutrino has no accounts, ads or tracking. It does not have Android's permission
-to use the internet. Playlists and settings are left out of cloud backups; they
-move only when you copy one phone directly to another.
+Neutrino has no accounts, ads or tracking. Playlists and settings are left out of
+cloud backups; they move only when you copy one phone directly to another.
 
-Uninstalling the app deletes its playlists and settings, but not your music.
-Export the playlists you want to keep first: open a playlist, then
-**More options → Export M3U**.
+The only thing it does online is look for its own updates. When you open the app,
+at most every six hours, it downloads the small file `latest.json` from this
+repository's releases. Nothing about you, your phone or your music is sent, but
+GitHub sees your IP address, as with any download. You can turn this off under
+**Settings → Updates**.
 
-## Requirements
+## Contributing
 
-Android 10 or newer.
+Bug reports and ideas are welcome in the
+[issues](https://github.com/VanguardArts/neutrino-android/issues). Please run the
+tests and checks below before sending a change.
 
-## Building
+## Build from source
 
 You need JDK 21 and the Android SDK (platform 37). Point `ANDROID_HOME` or
 `local.properties` to the SDK.
@@ -55,11 +106,22 @@ You need JDK 21 and the Android SDK (platform 37). Point `ANDROID_HOME` or
 ./gradlew assemblePreview               # the release build, signed for trying out
 ```
 
+Builds you sign yourself cannot be updated by the releases here, because Android
+requires the same signature. `scripts/release.sh` makes the published files and
+needs our signing key.
+
 `core/` has the rules shared with the desktop app, without any Android code;
-`data/` reads the phone's music and keeps playlists and settings; `playback/` is
+`data/` reads the phone's music, keeps playlists and settings, and gets updates; `playback/` is
 the service that plays; `ui/` has the screens.
 
 ## License
 
 [GPL-3.0-or-later](LICENSE) © 2026–2027 Vanguard Arts SRL. See
 [NOTICE.md](NOTICE.md) for the libraries used.
+
+## Vanguard Arts
+
+Neutrino is made by **Vanguard Arts SRL**.
+
+- **Website:** https://vanguardarts.vip/
+- **Contact and support:** https://vanguardarts.vip/contact

@@ -29,7 +29,7 @@
     <string name="descending">Descending</string>
 
     <string name="permission_title">Your music stays on this phone</string>
-    <string name="permission_text">Neutrino needs to read the music files on your phone to play them. It has no access to the internet, so nothing can leave the device.</string>
+    <string name="permission_text">Neutrino needs to read the music files on your phone to play them. They are never sent anywhere.</string>
     <string name="permission_allow">Allow access to music</string>
     <string name="permission_settings">Open app settings</string>
     <string name="permission_denied">Access was declined. You can allow “Music and audio” under Permissions in the app’s settings.</string>
@@ -127,10 +127,21 @@
     <string name="sound">Sound</string>
     <string name="lyrics_folders">Folders for .lrc files</string>
     <string name="remove_folder">Stop reading %1$s</string>
+    <string name="updates">Updates</string>
+    <string name="update">Update</string>
+    <string name="later">Later</string>
+    <string name="update_auto">Look for updates when Neutrino opens</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_title">Neutrino %1$s is available</string>
+    <string name="update_text">The download is %1$s. Neutrino closes to finish the update; open it again afterwards. Your playlists and settings are kept.</string>
+    <string name="up_to_date">Neutrino is up to date</string>
+    <string name="update_check_failed">Couldn’t check for updates. Are you online?</string>
+    <string name="update_failed">Couldn’t install the update. Please try again.</string>
     <string name="about">About</string>
     <string name="version">Version %1$s</string>
     <string name="privacy">Privacy</string>
-    <string name="privacy_text">Neutrino has no accounts, ads or tracking, and no permission to use the internet. Your music, playlists and listening stay on this phone.</string>
+    <string name="privacy_text">Neutrino has no accounts, ads or tracking. Your music, playlists and listening stay on this phone. Neutrino goes online only to look for its own updates on GitHub and to download them.</string>
     <string name="license">License</string>
     <string name="license_text">Free software under the GNU General Public License, version 3 or later. © 2026–2027 Vanguard Arts SRL.</string>
 

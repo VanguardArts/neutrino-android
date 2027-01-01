@@ -115,7 +115,8 @@ class LyricsRepository(private val context: Context, private val settings: JsonS
             return null
         }
 
+        /** FFmpeg puts lyrics into a free text field that it calls USLT. */
         private fun isLyrics(name: String?) =
-            name?.uppercase() in setOf("LYRICS", "UNSYNCEDLYRICS", "SYNCEDLYRICS")
+            name?.uppercase() in setOf("LYRICS", "UNSYNCEDLYRICS", "SYNCEDLYRICS", "USLT")
     }
 }
