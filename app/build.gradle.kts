@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val appVersion = "1.1.0"
+val appVersion = "1.2.0"
 
 android {
     namespace = "vip.vanguardarts.neutrino"

@@ -3,7 +3,7 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2027-01-01
 
 - **Favorites, recently added and most played**, on the Playlists tab. Tap the
   heart of a song while it plays.
