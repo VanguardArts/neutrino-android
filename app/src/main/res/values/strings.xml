@@ -139,6 +139,11 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="sound">Sound</string>
+    <string name="replay_gain">Even out the volume</string>
+    <string name="gain_track">By song</string>
+    <string name="gain_album">By album</string>
+    <string name="preamp">Pre-amp</string>
+    <string name="replay_gain_text">Uses the ReplayGain tags in your files. “By album” keeps the quiet songs of an album quiet. Files without these tags play as they are.</string>
     <string name="lyrics_folders">Folders for .lrc files</string>
     <string name="remove_folder">Stop reading %1$s</string>
     <string name="updates">Updates</string>

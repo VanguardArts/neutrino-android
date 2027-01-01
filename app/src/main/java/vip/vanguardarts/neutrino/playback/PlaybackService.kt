@@ -23,6 +23,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder.UnshuffledShuffleOrder
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -56,10 +57,12 @@ import vip.vanguardarts.neutrino.core.RestoredQueue
 import vip.vanguardarts.neutrino.core.SavedPosition
 import vip.vanguardarts.neutrino.core.SavedQueue
 import vip.vanguardarts.neutrino.core.Track
+import vip.vanguardarts.neutrino.core.gainTags
 import vip.vanguardarts.neutrino.core.restoreQueue
 import vip.vanguardarts.neutrino.data.JsonStore
 import vip.vanguardarts.neutrino.data.LyricsRepository
 import vip.vanguardarts.neutrino.data.contentUri
+import vip.vanguardarts.neutrino.data.namedTags
 import vip.vanguardarts.neutrino.neutrino
 
 private const val QUEUE_ID = "vip.vanguardarts.neutrino.QUEUE_ID"
@@ -157,7 +160,10 @@ class PlaybackService : MediaSessionService() {
         )
 
         scope.launch {
-            app.settings.state.collect { equalizer.gains = it.eqGains.takeIf { _ -> it.eqEnabled } }
+            app.settings.state.collect {
+                equalizer.gains = it.eqGains.takeIf { _ -> it.eqEnabled }
+                equalizer.replayGain = it.gainMode to it.gainPreamp
+            }
         }
         scope.launch { runSleepTimer() }
         scope.launch {
@@ -438,8 +444,23 @@ private class Renderers(context: Context, private val equalizer: EqAudioProcesso
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean,
-    ): AudioSink = DefaultAudioSink.Builder(context)
-        .setAudioProcessors(arrayOf(equalizer))
-        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-        .build()
+    ): AudioSink = TagReadingSink(
+        DefaultAudioSink.Builder(context)
+            .setAudioProcessors(arrayOf(equalizer))
+            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+            .build(),
+        equalizer,
+    )
+}
+
+/**
+ * Hands the loudness tags to the equalizer. The sink is told of a track before
+ * its first sound, and flushes the equalizer right in between the two, so that
+ * the loudness changes at the right moment in gapless playback too.
+ */
+private class TagReadingSink(sink: AudioSink, private val equalizer: EqAudioProcessor) : ForwardingAudioSink(sink) {
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+        equalizer.nextTags = gainTags(audioSinkConfig.format.metadata?.namedTags().orEmpty())
+        super.configure(audioSinkConfig)
+    }
 }
