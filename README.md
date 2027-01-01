@@ -16,11 +16,11 @@ turn off.
 | --- | --- | --- |
 | ![List of songs with the player below](docs/screenshots/songs.png) | ![Player with a large cover](docs/screenshots/now-playing.png) | ![Lyrics with the current line marked](docs/screenshots/lyrics.png) |
 
-| Albums, dark theme | Equalizer | Playlist |
-| --- | --- | --- |
-| ![Grid of album covers in the dark theme](docs/screenshots/albums-dark.png) | ![Ten equalizer bands](docs/screenshots/equalizer.png) | ![A playlist](docs/screenshots/playlist.png) |
+| Folders | Playlists | Albums, dark theme | Equalizer |
+| --- | --- | --- | --- |
+| ![Folders with music](docs/screenshots/folders.png) | ![Favorites, recently added, most played and a playlist](docs/screenshots/playlists.png) | ![Grid of album covers in the dark theme](docs/screenshots/albums-dark.png) | ![Ten equalizer bands](docs/screenshots/equalizer.png) |
 
-<sub>Neutrino 1.0.0 on Android 14, with made-up sample music.</sub>
+<sub>Neutrino 1.2.0 on Android 14, with made-up sample music.</sub>
 
 ## Features
 
@@ -35,14 +35,18 @@ turn off.
   queue and the place in the song are remembered.
 - **Playlists:** create, reorder, and import or export M3U files. Songs in a
   playlist from a computer are matched with the files on the phone.
+- **Favorites, recently added and most played**, kept by themselves.
 - **Lyrics:** from the file's tags or an `.lrc` file next to it. Lyrics with time
   stamps follow the song.
 - **Equalizer:** ten bands, with the presets of the desktop app.
+- **Even volume:** uses the ReplayGain tags in your files, by song or by album.
+- **Home screen widget**, and **Open with Neutrino** in file managers.
+- **Back up and restore** playlists and settings in one file.
 - **Sleep timer**, light and dark themes.
 - **Updates:** an Update button appears when there is a new version.
 
-Not included: tag editing, a visualizer, ReplayGain, Android Auto and syncing
-with the desktop.
+Not included: tag editing, a visualizer, Android Auto and syncing with the
+desktop.
 
 ## Install
 
@@ -69,9 +73,9 @@ old one.
 
 ## Uninstall
 
-> ⚠️ **Export your playlists first.** Uninstalling deletes your playlists and
-> settings. Open a playlist, then **More options → Export M3U**. Your music files
-> are not touched.
+> ⚠️ **Make a backup first.** Uninstalling deletes your playlists, favorites and
+> settings. Choose **Settings → Back up to a file**, and keep the file somewhere
+> else. Your music files are not touched.
 
 Hold the Neutrino icon, then choose **App info → Uninstall**.
 
@@ -83,7 +87,9 @@ WavPack and Monkey's Audio do not play.
 
 ## Privacy
 
-Neutrino has no accounts, ads or tracking. Playlists and settings are left out of
+Neutrino has no accounts, ads or tracking. It counts how often you listen to a
+song, for the Most played list; the counts stay on your phone, and you can clear
+them in that list's menu. Playlists and settings are left out of
 cloud backups; they move only when you copy one phone directly to another.
 
 The only thing it does online is look for its own updates. When you open the app,

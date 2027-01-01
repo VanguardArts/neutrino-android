@@ -49,9 +49,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import vip.vanguardarts.neutrino.R
 import vip.vanguardarts.neutrino.data.LibraryRepository
+import vip.vanguardarts.neutrino.data.find
+import vip.vanguardarts.neutrino.data.nameOf
+import vip.vanguardarts.neutrino.data.readOpenedFile
 import vip.vanguardarts.neutrino.neutrino
 
 @Serializable data object HomeRoute
@@ -65,6 +71,7 @@ import vip.vanguardarts.neutrino.neutrino
 @Serializable data class ArtistRoute(val track: String)
 @Serializable data class FolderRoute(val path: String)
 @Serializable data class PlaylistRoute(val id: String)
+@Serializable data class AutoListRoute(val list: AutoList)
 
 @Composable
 fun Root(player: PlayerViewModel) {
@@ -159,11 +166,28 @@ private fun Main(player: PlayerViewModel) {
     val at = nav.currentBackStackEntryAsState().value?.destination
     val inLibrary = at != null && (
         at.hasRoute<HomeRoute>() || at.hasRoute<AlbumRoute>() || at.hasRoute<ArtistRoute>() ||
-            at.hasRoute<FolderRoute>() || at.hasRoute<PlaylistRoute>()
+            at.hasRoute<FolderRoute>() || at.hasRoute<PlaylistRoute>() || at.hasRoute<AutoListRoute>()
         )
 
     LaunchedEffect(Unit) {
         app.events.unplayable.collect { actions.say(resources.getString(R.string.cannot_play, it)) }
+    }
+
+    LaunchedEffect(Unit) {
+        app.toOpen.filterNotNull().collect { uri ->
+            app.toOpen.value = null
+            val name = withContext(Dispatchers.IO) { app.contentResolver.nameOf(uri) }
+            if (isPlaylistFile(name)) {
+                actions.home(Tab.PLAYLISTS)
+                actions.say(importPlaylist(app, resources, uri))
+            } else {
+                val track = withContext(Dispatchers.IO) {
+                    app.library.awaitLoaded().find(app, uri) ?: readOpenedFile(app, uri)
+                }
+                player.play(listOf(track))
+                actions.open(NowPlayingRoute)
+            }
+        }
     }
 
     Scaffold(
@@ -210,6 +234,7 @@ private fun Main(player: PlayerViewModel) {
                 composable<ArtistRoute> { ArtistScreen(it.toRoute(), actions) }
                 composable<FolderRoute> { FolderScreen(it.toRoute(), actions) }
                 composable<PlaylistRoute> { PlaylistScreen(it.toRoute(), actions) }
+                composable<AutoListRoute> { AutoListScreen(it.toRoute(), actions) }
                 composable<NowPlayingRoute>(
                     enterTransition = { slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(150)) },
                     popExitTransition = { slideOutVertically(tween(200)) { it / 3 } + fadeOut(tween(150)) },

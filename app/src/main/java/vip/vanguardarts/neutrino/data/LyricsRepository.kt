@@ -23,6 +23,9 @@ import vip.vanguardarts.neutrino.core.decodeText
 import vip.vanguardarts.neutrino.core.decodeUslt
 import vip.vanguardarts.neutrino.core.parseLyrics
 
+/** Android's own files, as the file picker shows them. */
+const val STORAGE_DOCUMENTS = "com.android.externalstorage.documents"
+
 /**
  * The lyrics of a track: an `.lrc` file of the same name next to it, or else
  * those in its tags. Android lets an app read `.lrc` files only in folders the
@@ -62,7 +65,6 @@ class LyricsRepository(private val context: Context, private val settings: JsonS
 
     companion object {
         private const val MAX_BYTES = 1024 * 1024
-        private const val STORAGE = "com.android.externalstorage.documents"
 
         private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
             val out = java.io.ByteArrayOutputStream()
@@ -87,17 +89,21 @@ class LyricsRepository(private val context: Context, private val settings: JsonS
 
         /** The folder that a file the user picked is in, if it is on the phone itself. */
         fun folderOf(document: Uri): String? {
-            if (document.authority != STORAGE) return null
-            val id = DocumentsContract.getDocumentId(document)
-            val volume = id.substringBefore(':')
+            if (document.authority != STORAGE_DOCUMENTS) return null
+            return pathOf(DocumentsContract.getDocumentId(document)).substringBeforeLast('/')
+        }
+
+        /** The reverse of [documentId]. */
+        fun pathOf(documentId: String): String {
+            val volume = documentId.substringBefore(':')
             val root = if (volume == "primary") "/storage/emulated/0" else "/storage/$volume"
-            return (root + "/" + id.substringAfter(':')).substringBeforeLast('/')
+            return root + "/" + documentId.substringAfter(':')
         }
 
         /** Where the folder picker starts. */
-        val musicFolder: Uri = DocumentsContract.buildDocumentUri(STORAGE, "primary:Music")
+        val musicFolder: Uri = DocumentsContract.buildDocumentUri(STORAGE_DOCUMENTS, "primary:Music")
 
-        fun isOnPhone(tree: Uri) = tree.authority == STORAGE
+        fun isOnPhone(tree: Uri) = tree.authority == STORAGE_DOCUMENTS
 
         /** Lyrics among the tags of a file, in any of the usual places. */
         fun inTags(metadata: Metadata): String? {

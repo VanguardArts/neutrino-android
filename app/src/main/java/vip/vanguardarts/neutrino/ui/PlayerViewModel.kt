@@ -5,6 +5,7 @@ import android.content.ComponentName
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import vip.vanguardarts.neutrino.core.Track
+import vip.vanguardarts.neutrino.data.isOpenedFile
 import vip.vanguardarts.neutrino.playback.PlaybackService
 import vip.vanguardarts.neutrino.playback.queueId
 
@@ -96,12 +98,27 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     val positionMs: Long get() = controller?.currentPosition ?: 0
 
-    private fun items(tracks: List<Track>) = tracks.map { MediaItem.Builder().setMediaId(it.path).build() }
+    private fun items(tracks: List<Track>) = tracks.map {
+        val item = MediaItem.Builder().setMediaId(it.path)
+        // The service knows the rest of what is in the library.
+        if (isOpenedFile(it.path)) {
+            item.setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(it.title)
+                    .setArtist(it.artist)
+                    .setAlbumTitle(it.album)
+                    .setDurationMs(it.durationMs.takeIf { ms -> ms > 0 })
+                    .build(),
+            )
+        }
+        item.build()
+    }
 
-    /** Plays a list from the given place. */
-    fun play(tracks: List<Track>, at: Int = 0) = run {
+    /** Plays a list from the given place. Without one it starts at the top, or anywhere when shuffling. */
+    fun play(tracks: List<Track>, at: Int? = null) = run {
         if (tracks.isEmpty()) return@run
-        it.setMediaItems(items(tracks), at, 0)
+        val start = at ?: if (it.shuffleModeEnabled) tracks.indices.random() else 0
+        it.setMediaItems(items(tracks), start, 0)
         it.prepare()
         it.play()
     }
@@ -136,7 +153,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addToQueue(tracks: List<Track>) = run {
-        it.addMediaItems(items(tracks))
+        it.addMediaItems(items(if (it.shuffleModeEnabled) tracks.shuffled() else tracks))
         if (it.playbackState == Player.STATE_IDLE) it.prepare()
     }
 

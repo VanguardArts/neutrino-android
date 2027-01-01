@@ -5,6 +5,7 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.builtins.ListSerializer
+import vip.vanguardarts.neutrino.core.FAVORITES
 import vip.vanguardarts.neutrino.core.Playlist
 import vip.vanguardarts.neutrino.core.PlaylistEntry
 
@@ -17,6 +18,16 @@ class PlaylistRepository(file: File, scope: CoroutineScope) {
         val id = UUID.randomUUID().toString()
         store.update { it + Playlist(id, name.trim(), entries.distinctBy { e -> e.path }) }
         return id
+    }
+
+    fun replaceAll(playlists: List<Playlist>) = store.update { playlists }
+
+    /** Puts a track among the favorites, newest first, or takes it out. */
+    fun setFavorite(entry: PlaylistEntry, favorite: Boolean) = store.update { all ->
+        val old = all.firstOrNull { it.id == FAVORITES } ?: Playlist(FAVORITES, "")
+        val rest = old.entries.filter { it.path != entry.path }
+        val new = old.copy(entries = if (favorite) listOf(entry) + rest else rest)
+        listOf(new) + all.filter { it.id != FAVORITES }
     }
 
     private fun change(id: String, f: (Playlist) -> Playlist) =

@@ -10,11 +10,33 @@ import kotlin.math.sin
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import vip.vanguardarts.neutrino.core.GainMode
+import vip.vanguardarts.neutrino.core.GainTags
 
 class EqAudioProcessorTest {
     /** A 1 kHz tone on the left, silence on the right. */
     private val tone = ShortArray(44100 * 2) { i ->
         if (i % 2 == 0) (4000 * sin(2 * PI * 1000 * (i / 2) / 44100)).toInt().toShort() else 0
+    }
+
+    @Test fun changesTheLoudnessWhereTheNextTrackStarts() {
+        val eq = EqAudioProcessor()
+        eq.replayGain = GainMode.TRACK to 0f
+        fun first(): Short {
+            val input = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
+            input.putShort(10_000).putShort(10_000).flip()
+            eq.queueInput(input)
+            return eq.output.short
+        }
+        eq.configure(AudioFormat(44100, 2, C.ENCODING_PCM_16BIT))
+        eq.flush()
+        assertEquals(10_000, first().toInt())
+        eq.nextTags = GainTags(trackDb = -20f)
+        assertEquals(10_000, first().toInt())
+        eq.flush()
+        assertEquals(1_000, first().toInt())
+        eq.replayGain = GainMode.OFF to 0f
+        assertEquals(10_000, first().toInt())
     }
 
     private fun run(gains: List<Float>?): ShortArray {

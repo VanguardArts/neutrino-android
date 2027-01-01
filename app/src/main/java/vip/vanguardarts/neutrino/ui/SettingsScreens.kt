@@ -41,6 +41,8 @@ import kotlin.math.roundToInt
 import vip.vanguardarts.neutrino.BuildConfig
 import vip.vanguardarts.neutrino.R
 import vip.vanguardarts.neutrino.core.Eq
+import vip.vanguardarts.neutrino.core.GainMode
+import vip.vanguardarts.neutrino.data.Settings
 import vip.vanguardarts.neutrino.data.ThemeMode
 import vip.vanguardarts.neutrino.neutrino
 
@@ -133,6 +135,62 @@ private fun Paragraph(title: String, text: String) = Column(Modifier.padding(hor
 }
 
 @Composable
+private fun ReplayGainSettings(settings: Settings, update: ((Settings) -> Settings) -> Unit) {
+    SectionCaption(stringResource(R.string.replay_gain), Modifier.padding(top = 16.dp))
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val modes = listOf(
+            GainMode.OFF to R.string.off,
+            GainMode.TRACK to R.string.gain_track,
+            GainMode.ALBUM to R.string.gain_album,
+        )
+        modes.forEachIndexed { i, (mode, label) ->
+            SegmentedButton(
+                settings.gainMode == mode,
+                { update { it.copy(gainMode = mode) } },
+                SegmentedButtonDefaults.itemShape(i, modes.size, MaterialTheme.shapes.medium),
+            ) { Text(stringResource(label)) }
+        }
+    }
+    if (settings.gainMode != GainMode.OFF) {
+        val name = stringResource(R.string.preamp)
+        val spoken = stringResource(R.string.decibels, signed(settings.gainPreamp))
+        Row(
+            Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            Text(name)
+            ThinSlider(
+                settings.gainPreamp,
+                { raw -> update { it.copy(gainPreamp = ((raw * 2).roundToInt() / 2f)) } },
+                Modifier
+                    .weight(1f)
+                    .semantics {
+                        contentDescription = name
+                        stateDescription = spoken
+                    },
+                range = -MAX_PREAMP..MAX_PREAMP,
+            )
+            Text(
+                signed(settings.gainPreamp),
+                Modifier.width(44.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                style = Digits,
+            )
+        }
+    }
+    Text(
+        stringResource(R.string.replay_gain_text),
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+private const val MAX_PREAMP = 15f
+
+@Composable
 fun SettingsScreen(actions: Actions) {
     val app = LocalContext.current.neutrino
     val settings by app.settings.state.collectAsStateWithLifecycle()
@@ -162,6 +220,7 @@ fun SettingsScreen(actions: Actions) {
                 trailing = stringResource(if (settings.eqEnabled) R.string.on else R.string.off),
             ) { actions.open(EqualizerRoute) }
             SheetRow(R.drawable.ic_moon, stringResource(R.string.sleep_timer)) { actions.sleepMenu = true }
+            ReplayGainSettings(settings) { change -> app.settings.update(change) }
 
             SectionCaption(stringResource(R.string.lyrics_folders), Modifier.padding(top = 16.dp))
             settings.lyricsFolders.forEach { folder ->
@@ -185,6 +244,8 @@ fun SettingsScreen(actions: Actions) {
                 }
             }
             SheetRow(R.drawable.ic_folder, stringResource(R.string.choose_folder), onClick = pick)
+
+            BackupSettings(actions)
 
             UpdateSettings(actions)
 

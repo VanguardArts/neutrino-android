@@ -46,6 +46,8 @@
     <string name="next">Next</string>
     <string name="previous">Previous</string>
     <string name="shuffle">Shuffle</string>
+    <string name="shuffle_off">Shuffle is off</string>
+    <string name="shuffle_alone">Shuffle is on, but no other songs are queued</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="repeat">Repeat</string>
@@ -84,7 +86,17 @@
     <string name="delete">Delete</string>
     <string name="undo">Undo</string>
     <string name="playlist_deleted">Deleted “%1$s”</string>
-    <string name="playlists_empty">No playlists yet</string>
+    <string name="favorites">Favorites</string>
+    <string name="add_to_favorites">Add to favorites</string>
+    <string name="remove_from_favorites">Remove from favorites</string>
+    <string name="favorites_empty">Tap the heart of a song you like while it plays.</string>
+    <string name="recently_added">Recently added</string>
+    <string name="most_played">Most played</string>
+    <string name="most_played_empty">Songs appear here once you have listened to at least half of them. The count stays on this phone.</string>
+    <string name="clear_plays">Clear listening history</string>
+    <string name="plays_cleared">Listening history cleared</string>
+    <string name="nothing_yet">Nothing here yet</string>
+    <string name="your_playlists">Your playlists</string>
     <string name="playlists_empty_text">Create one, or import an M3U file from your computer.</string>
     <string name="playlist_empty">This playlist is empty</string>
     <string name="playlist_empty_text">Press and hold songs in your library to select them, then add them here.</string>
@@ -108,6 +120,9 @@
     <string name="choose_folder">Choose music folder</string>
     <string name="folder_not_supported">Choose a folder on the phone or its memory card</string>
 
+    <string name="widget_description">See what is playing, pause it or skip</string>
+    <string name="widget_empty">Tap to choose music</string>
+
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_end_of_track">After this song</string>
     <string name="sleep_turn_off">Turn off</string>
@@ -129,8 +144,22 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="sound">Sound</string>
+    <string name="replay_gain">Even out the volume</string>
+    <string name="gain_track">By song</string>
+    <string name="gain_album">By album</string>
+    <string name="preamp">Pre-amp</string>
+    <string name="replay_gain_text">Uses the ReplayGain tags in your files. “By album” keeps the quiet songs of an album quiet. Files without these tags play as they are.</string>
     <string name="lyrics_folders">Folders for .lrc files</string>
     <string name="remove_folder">Stop reading %1$s</string>
+    <string name="backup">Backup</string>
+    <string name="backup_save">Back up to a file</string>
+    <string name="backup_restore">Restore from a file</string>
+    <string name="backup_text">Saves your playlists, favorites, listening history and settings, but not the music itself. Keep the file somewhere other than this phone.</string>
+    <string name="backup_done">Backup saved</string>
+    <string name="restore">Restore</string>
+    <string name="restore_title">Restore this backup?</string>
+    <string name="restore_done">Backup restored</string>
+    <string name="restore_failed">This isn’t a Neutrino backup, or it can’t be read</string>
     <string name="updates">Updates</string>
     <string name="update">Update</string>
     <string name="later">Later</string>
@@ -160,6 +189,18 @@
     <plurals name="folder_count">
         <item quantity="one">%1$d folder</item>
         <item quantity="other">%1$d folders</item>
+    </plurals>
+    <plurals name="play_count">
+        <item quantity="one">%1$d play</item>
+        <item quantity="other">%1$d plays</item>
+    </plurals>
+    <plurals name="restore_text">
+        <item quantity="one">It has %1$d playlist. It replaces the playlists, favorites, listening history and settings you have now.</item>
+        <item quantity="other">It has %1$d playlists. They replace the playlists, favorites, listening history and settings you have now.</item>
+    </plurals>
+    <plurals name="shuffle_on">
+        <item quantity="one">Shuffle is on for %1$d other song</item>
+        <item quantity="other">Shuffle is on for %1$d other songs</item>
     </plurals>
     <plurals name="minutes">
         <item quantity="one">%1$d minute</item>

@@ -53,9 +53,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +72,7 @@ import vip.vanguardarts.neutrino.R
 import vip.vanguardarts.neutrino.core.Lyrics
 import vip.vanguardarts.neutrino.core.Track
 import vip.vanguardarts.neutrino.core.formatTime
+import vip.vanguardarts.neutrino.core.toEntry
 import vip.vanguardarts.neutrino.data.LyricsRepository
 import vip.vanguardarts.neutrino.neutrino
 import vip.vanguardarts.neutrino.playback.Sleep
@@ -227,30 +228,34 @@ private fun Controls(
     actions: Actions,
     modifier: Modifier,
 ) = Column(modifier.padding(horizontal = 24.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
-    Column {
-        Text(
-            entry.title,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Text(
-            entry.artist ?: stringResource(R.string.unknown_artist),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        track?.album?.let {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
             Text(
-                it,
+                entry.title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Text(
+                entry.artist ?: stringResource(R.string.unknown_artist),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
             )
+            track?.album?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
+        if (track != null) FavoriteButton(track)
     }
+    val resources = LocalResources.current
     SeekBar(entry.id, position, state.durationMs, actions.player::seekTo)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         val on = stringResource(R.string.on)
@@ -258,7 +263,17 @@ private fun Controls(
         GlyphButton(
             R.drawable.ic_shuffle,
             stringResource(R.string.shuffle),
-            actions.player::toggleShuffle,
+            {
+                actions.player.toggleShuffle()
+                val others = state.queue.size - 1
+                actions.say(
+                    when {
+                        state.shuffle -> resources.getString(R.string.shuffle_off)
+                        others > 0 -> resources.getQuantityString(R.plurals.shuffle_on, others, others)
+                        else -> resources.getString(R.string.shuffle_alone)
+                    },
+                )
+            },
             Modifier.semantics { stateDescription = if (state.shuffle) on else off },
             active = state.shuffle,
         )
@@ -292,6 +307,19 @@ private fun Controls(
         SleepButton(actions)
         GlyphButton(R.drawable.ic_queue, stringResource(R.string.queue), { actions.open(QueueRoute) })
     }
+}
+
+@Composable
+private fun FavoriteButton(track: Track) {
+    val repository = LocalContext.current.neutrino.playlists
+    val playlists by repository.state.collectAsStateWithLifecycle()
+    val favorite = isFavorite(playlists, track.path)
+    GlyphButton(
+        if (favorite) R.drawable.ic_heart_filled else R.drawable.ic_heart,
+        stringResource(if (favorite) R.string.remove_from_favorites else R.string.add_to_favorites),
+        { repository.setFavorite(track.toEntry(), !favorite) },
+        active = favorite,
+    )
 }
 
 @Composable

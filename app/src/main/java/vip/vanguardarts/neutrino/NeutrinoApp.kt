@@ -4,9 +4,14 @@ import android.app.Application
 import android.content.Context
 import android.icu.text.Collator
 import android.icu.text.RuleBasedCollator
+import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import vip.vanguardarts.neutrino.core.Plays
 import vip.vanguardarts.neutrino.core.textOrder
 import vip.vanguardarts.neutrino.data.ArtworkLoader
 import vip.vanguardarts.neutrino.data.JsonStore
@@ -27,11 +32,23 @@ class NeutrinoApp : Application() {
     }
     val library by lazy { LibraryRepository(this, scope) }
     val playlists by lazy { PlaylistRepository(filesDir.resolve("playlists.json"), scope) }
+    /** How often tracks were listened to, by path. It never leaves the phone. */
+    val plays by lazy {
+        JsonStore(
+            filesDir.resolve("plays.json"),
+            MapSerializer(String.serializer(), Plays.serializer()),
+            emptyMap(),
+            scope,
+        )
+    }
     val lyrics by lazy { LyricsRepository(this, settings) }
     val artwork by lazy { ArtworkLoader(contentResolver) }
     val updater by lazy { Updater(this, settings, scope) }
     val sleepTimer = SleepTimer()
     val events = PlaybackEvents()
+
+    /** A file that another app opened in Neutrino, until the screens take it. */
+    val toOpen = MutableStateFlow<Uri?>(null)
 
     override fun onCreate() {
         super.onCreate()

@@ -15,6 +15,8 @@ data class Track(
     val trackNumber: Int?,
     val discNumber: Int?,
     val durationMs: Long,
+    /** When Android first saw the file, in seconds since 1970. */
+    val addedAt: Long = 0,
 ) {
     val fileName: String get() = path.substringAfterLast('/')
 }
@@ -33,5 +35,8 @@ data class Playlist(
     val name: String,
     val entries: List<PlaylistEntry> = emptyList(),
 )
+
+/** The id of the playlist that holds the favorites. Its name depends on the language. */
+const val FAVORITES = "favorites"
 
 fun Track.toEntry() = PlaylistEntry(path, title, artist)

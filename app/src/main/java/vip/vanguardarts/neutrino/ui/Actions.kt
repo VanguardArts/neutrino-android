@@ -37,6 +37,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import vip.vanguardarts.neutrino.R
+import vip.vanguardarts.neutrino.core.FAVORITES
+import vip.vanguardarts.neutrino.core.Playlist
 import vip.vanguardarts.neutrino.core.PlaylistEntry
 import vip.vanguardarts.neutrino.core.Track
 import vip.vanguardarts.neutrino.core.albumKey
@@ -101,6 +103,9 @@ fun SheetRow(icon: Int, label: String, color: Color = MaterialTheme.colorScheme.
     if (trailing != null) Text(trailing, color = MaterialTheme.colorScheme.onSurfaceVariant, style = Digits)
 }
 
+fun isFavorite(playlists: List<Playlist>, path: String): Boolean =
+    playlists.firstOrNull { it.id == FAVORITES }?.entries.orEmpty().any { it.path == path }
+
 /** The menus and dialogs that open over any screen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,6 +146,13 @@ fun ActionSheets(actions: Actions) {
                     }
                 }
                 target.tracks.singleOrNull()?.takeIf { target.single }?.let { t ->
+                    val playlists = LocalContext.current.neutrino.playlists
+                    val all by playlists.state.collectAsStateWithLifecycle()
+                    val favorite = isFavorite(all, t.path)
+                    row(
+                        if (favorite) R.drawable.ic_heart_filled else R.drawable.ic_heart,
+                        stringResource(if (favorite) R.string.remove_from_favorites else R.string.add_to_favorites),
+                    ) { playlists.setFavorite(t.toEntry(), !favorite) }
                     if (albumKey(t).isNotEmpty()) {
                         row(R.drawable.ic_disc, stringResource(R.string.go_to_album)) { actions.open(AlbumRoute(t.path)) }
                     }
@@ -167,7 +179,7 @@ private fun AddToPlaylist(actions: Actions, entries: List<PlaylistEntry>) {
     val resources = LocalResources.current
     val close = { actions.addTo = null }
     // With no playlist yet, straight to making one.
-    var naming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(playlists.isEmpty()) }
+    var naming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(playlists.none { it.id != FAVORITES }) }
     if (naming) {
         NameDialog(stringResource(R.string.new_playlist), stringResource(R.string.create), onDismiss = close) {
             repository.create(it, entries)
@@ -185,9 +197,11 @@ private fun AddToPlaylist(actions: Actions, entries: List<PlaylistEntry>) {
             HorizontalDivider()
             SheetRow(R.drawable.ic_plus, stringResource(R.string.new_playlist), MaterialTheme.colorScheme.primary) { naming = true }
             playlists.forEach { p ->
-                SheetRow(R.drawable.ic_list_music, p.name, trailing = p.entries.size.toString()) {
+                val name = playlistName(p)
+                val icon = if (p.id == FAVORITES) R.drawable.ic_heart else R.drawable.ic_list_music
+                SheetRow(icon, name, trailing = p.entries.size.toString()) {
                     val added = repository.add(p.id, entries)
-                    actions.say(resources.getString(if (added > 0) R.string.added_to else R.string.already_in, p.name))
+                    actions.say(resources.getString(if (added > 0) R.string.added_to else R.string.already_in, name))
                     close()
                 }
             }

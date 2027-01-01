@@ -24,8 +24,7 @@ class JsonStore<T>(
     default: T,
     scope: CoroutineScope,
 ) {
-    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
-    private val mutable = MutableStateFlow(read() ?: default)
+    private val mutable = MutableStateFlow(read(file, serializer) ?: default)
     val state: StateFlow<T> = mutable.asStateFlow()
     val value: T get() = state.value
 
@@ -42,20 +41,6 @@ class JsonStore<T>(
     }
 
     fun update(change: (T) -> T) = mutable.update(change)
-
-    private fun read(): T? {
-        if (!file.exists()) return null
-        return try {
-            json.decodeFromString(serializer, file.readText())
-        } catch (e: IOException) {
-            Log.w(TAG, "could not read ${file.name}", e)
-            null
-        } catch (e: IllegalArgumentException) { // also SerializationException
-            Log.w(TAG, "${file.name} is damaged; it is kept as ${file.name}.bad", e)
-            file.renameTo(File(file.path + ".bad"))
-            null
-        }
-    }
 
     /** Through a second file, so that a crash cannot leave half of one. */
     private fun write(value: T) {
@@ -78,7 +63,22 @@ class JsonStore<T>(
         }
     }
 
-    private companion object {
-        const val TAG = "JsonStore"
+    companion object {
+        private const val TAG = "JsonStore"
+        private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+        fun <T> read(file: File, serializer: KSerializer<T>): T? {
+            if (!file.exists()) return null
+            return try {
+                json.decodeFromString(serializer, file.readText())
+            } catch (e: IOException) {
+                Log.w(TAG, "could not read ${file.name}", e)
+                null
+            } catch (e: IllegalArgumentException) { // also SerializationException
+                Log.w(TAG, "${file.name} is damaged; it is kept as ${file.name}.bad", e)
+                file.renameTo(File(file.path + ".bad"))
+                null
+            }
+        }
     }
 }

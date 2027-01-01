@@ -3,6 +3,21 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2027-01-01
+
+- **Favorites, recently added and most played**, on the Playlists tab. Tap the
+  heart of a song while it plays.
+- **Even out the volume** between songs with the ReplayGain tags in your files,
+  by song or by album. Off at first; see Settings.
+- **Home screen widget** with the cover, previous, play and next.
+- **Open with Neutrino:** play an audio file, or import an M3U playlist, from a
+  file manager or another app.
+- **Back up and restore** your playlists, favorites, listening history and
+  settings in one file, under Settings.
+- **Shuffle** now also picks the first song when you tap Play all, mixes what you
+  add to the queue, and makes a new order for each round of Repeat all. The
+  button says what it did.
+
 ## [1.1.0] - 2027-01-01
 
 - **Folders:** a new tab to browse the folders with music on the phone and its

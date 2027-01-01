@@ -1,12 +1,12 @@
 package vip.vanguardarts.neutrino.ui
 
-import android.content.ContentResolver
+import android.content.res.Resources
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.annotation.Keep
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -47,62 +47,62 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import vip.vanguardarts.neutrino.NeutrinoApp
 import vip.vanguardarts.neutrino.R
+import vip.vanguardarts.neutrino.core.FAVORITES
+import vip.vanguardarts.neutrino.core.Playlist
+import vip.vanguardarts.neutrino.core.Track
 import vip.vanguardarts.neutrino.core.decodeText
 import vip.vanguardarts.neutrino.core.matchM3u
+import vip.vanguardarts.neutrino.core.mostPlayed
 import vip.vanguardarts.neutrino.core.parseM3u
+import vip.vanguardarts.neutrino.core.recentlyAdded
 import vip.vanguardarts.neutrino.core.toEntry
 import vip.vanguardarts.neutrino.core.writeM3u
+import vip.vanguardarts.neutrino.data.Library
 import vip.vanguardarts.neutrino.data.LyricsRepository
+import vip.vanguardarts.neutrino.data.nameOf
 import vip.vanguardarts.neutrino.neutrino
 
 private const val MAX_PLAYLIST_BYTES = 10 * 1024 * 1024
 
-/** The name of a picked file. */
-private fun ContentResolver.nameOf(uri: Uri): String =
-    query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        .orEmpty()
+fun isPlaylistFile(name: String) = name.substringAfterLast('.', "").lowercase().startsWith("m3u")
+
+/** Makes a playlist of an M3U file, and returns what to tell the user. */
+suspend fun importPlaylist(app: NeutrinoApp, resources: Resources, uri: Uri): String = withContext(Dispatchers.IO) {
+    try {
+        val name = app.contentResolver.nameOf(uri)
+        if (!isPlaylistFile(name)) return@withContext resources.getString(R.string.import_not_playlist)
+        val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
+            val all = input.readBytes()
+            if (all.size > MAX_PLAYLIST_BYTES) throw IOException("too large") else all
+        } ?: throw IOException("no data")
+        val wanted = parseM3u(decodeText(bytes))
+        val found = matchM3u(wanted, app.library.awaitLoaded().tracks).filterNotNull()
+        if (found.isEmpty()) return@withContext resources.getString(R.string.import_none)
+        val title = name.substringBeforeLast('.')
+        app.playlists.create(title, found.map { it.toEntry() })
+        if (found.size == wanted.size) {
+            resources.getString(R.string.import_all, title)
+        } else {
+            resources.getString(R.string.import_some, title, found.size, wanted.size)
+        }
+    } catch (e: IOException) {
+        Log.w("Playlists", "import failed", e)
+        resources.getString(R.string.import_failed)
+    } catch (e: SecurityException) {
+        Log.w("Playlists", "import failed", e)
+        resources.getString(R.string.import_failed)
+    }
+}
 
 @Composable
 private fun rememberImporter(actions: Actions): () -> Unit {
     val app = LocalContext.current.neutrino
     val resources = LocalResources.current
     val launcher = rememberLauncherForActivityResult(OpenDocument()) { uri ->
-        if (uri != null) {
-            // Goes on if the screen is turned or left meanwhile.
-            actions.launch {
-                val message = withContext(Dispatchers.IO) {
-                    try {
-                        val name = app.contentResolver.nameOf(uri)
-                        if (!name.substringAfterLast('.', "").lowercase().startsWith("m3u")) {
-                            return@withContext resources.getString(R.string.import_not_playlist)
-                        }
-                        val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
-                            val all = input.readBytes()
-                            if (all.size > MAX_PLAYLIST_BYTES) throw IOException("too large") else all
-                        } ?: throw IOException("no data")
-                        val wanted = parseM3u(decodeText(bytes))
-                        val found = matchM3u(wanted, app.library.awaitLoaded().tracks).filterNotNull()
-                        if (found.isEmpty()) return@withContext resources.getString(R.string.import_none)
-                        val title = name.substringBeforeLast('.')
-                        app.playlists.create(title, found.map { it.toEntry() })
-                        if (found.size == wanted.size) {
-                            resources.getString(R.string.import_all, title)
-                        } else {
-                            resources.getString(R.string.import_some, title, found.size, wanted.size)
-                        }
-                    } catch (e: IOException) {
-                        Log.w("Playlists", "import failed", e)
-                        resources.getString(R.string.import_failed)
-                    } catch (e: SecurityException) {
-                        Log.w("Playlists", "import failed", e)
-                        resources.getString(R.string.import_failed)
-                    }
-                }
-                actions.say(message)
-            }
-        }
+        // Goes on if the screen is turned or left meanwhile.
+        if (uri != null) actions.launch { actions.say(importPlaylist(app, resources, uri)) }
     }
     // Phones disagree on the type of these files, so any can be picked.
     return { launcher.launch(arrayOf("*/*")) }
@@ -122,44 +122,147 @@ fun PlaylistsBarActions(actions: Actions) {
     }
 }
 
+/** Lists that Neutrino keeps by itself. */
+@Keep // its names are part of a route
+enum class AutoList(val icon: Int, val label: Int, val empty: Int) {
+    RECENT(R.drawable.ic_clock, R.string.recently_added, R.string.library_empty_text),
+    MOST_PLAYED(R.drawable.ic_chart, R.string.most_played, R.string.most_played_empty),
+}
+
+@Composable
+private fun autoTracks(list: AutoList): List<Track>? {
+    val app = LocalContext.current.neutrino
+    val library by app.library.state.collectAsStateWithLifecycle()
+    return when (list) {
+        AutoList.RECENT -> computed(library.tracks) { recentlyAdded(library.tracks) }
+        AutoList.MOST_PLAYED -> {
+            val plays by app.plays.state.collectAsStateWithLifecycle()
+            computed(library.tracks, plays) { mostPlayed(library.tracks, plays) }
+        }
+    }
+}
+
+@Composable
+private fun AutoListRow(list: AutoList, actions: Actions) {
+    val tracks = autoTracks(list).orEmpty()
+    val name = stringResource(list.label)
+    val count = pluralStringResource(R.plurals.song_count, tracks.size, tracks.size)
+    val menu = { actions.menu = MenuTarget(name, count, tracks, single = false) }
+    TrackRow(
+        title = name,
+        subtitle = count,
+        icon = list.icon,
+        onClick = { actions.open(AutoListRoute(list)) },
+        onLongClick = menu,
+        trailing = { GlyphButton(R.drawable.ic_more, stringResource(R.string.more_for, name), menu) },
+    )
+}
+
+@Composable
+private fun PlaylistRow(p: Playlist, library: Library, actions: Actions) {
+    val name = playlistName(p)
+    val tracks = p.entries.mapNotNull { library.byPath[it.path] }
+    val count = pluralStringResource(R.plurals.song_count, p.entries.size, p.entries.size)
+    val menu = { actions.menu = MenuTarget(name, count, tracks, single = false) }
+    TrackRow(
+        title = name,
+        subtitle = count,
+        cover = tracks.firstOrNull(),
+        icon = R.drawable.ic_heart.takeIf { p.id == FAVORITES },
+        onClick = { actions.open(PlaylistRoute(p.id)) },
+        onLongClick = menu,
+        trailing = { GlyphButton(R.drawable.ic_more, stringResource(R.string.more_for, name), menu) },
+    )
+}
+
 @Composable
 fun PlaylistsTab(actions: Actions) {
     val app = LocalContext.current.neutrino
     val playlists by app.playlists.state.collectAsStateWithLifecycle()
-    if (playlists.isEmpty()) {
-        var naming by rememberSaveable { mutableStateOf(false) }
-        val import = rememberImporter(actions)
-        EmptyState(
-            R.drawable.ic_list_music,
-            stringResource(R.string.playlists_empty),
-            stringResource(R.string.playlists_empty_text),
-        ) {
-            Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {
-                Button({ naming = true }, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.new_playlist)) }
-                OutlinedButton(import, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.import_m3u)) }
-            }
-        }
-        if (naming) {
-            NameDialog(stringResource(R.string.new_playlist), stringResource(R.string.create), onDismiss = { naming = false }) {
-                actions.open(PlaylistRoute(app.playlists.create(it)))
-            }
-        }
-        return
-    }
     val library by app.library.state.collectAsStateWithLifecycle()
+    val favorites = playlists.firstOrNull { it.id == FAVORITES } ?: Playlist(FAVORITES, "")
+    val own = playlists.filter { it.id != FAVORITES }
     LazyColumn(Modifier.fillMaxSize()) {
-        items(playlists, { it.id }) { p ->
-            val tracks = p.entries.mapNotNull { library.byPath[it.path] }
-            val count = pluralStringResource(R.plurals.song_count, p.entries.size, p.entries.size)
-            val menu = { actions.menu = MenuTarget(p.name, count, tracks, single = false) }
-            TrackRow(
-                title = p.name,
-                subtitle = count,
-                cover = tracks.firstOrNull(),
-                onClick = { actions.open(PlaylistRoute(p.id)) },
-                onLongClick = menu,
-                trailing = { GlyphButton(R.drawable.ic_more, stringResource(R.string.more_for, p.name), menu) },
-            )
+        item(key = FAVORITES) { PlaylistRow(favorites, library, actions) }
+        items(AutoList.entries, { it.name }) { AutoListRow(it, actions) }
+        item(key = "own") { SectionCaption(stringResource(R.string.your_playlists), Modifier.padding(top = 8.dp)) }
+        if (own.isEmpty()) item(key = "none") { NoPlaylists(actions) }
+        items(own, { it.id }) { PlaylistRow(it, library, actions) }
+    }
+}
+
+@Composable
+private fun NoPlaylists(actions: Actions) {
+    val app = LocalContext.current.neutrino
+    var naming by rememberSaveable { mutableStateOf(false) }
+    val import = rememberImporter(actions)
+    Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
+        Text(
+            stringResource(R.string.playlists_empty_text),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button({ naming = true }, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.new_playlist)) }
+            OutlinedButton(import, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.import_m3u)) }
+        }
+    }
+    if (naming) {
+        NameDialog(stringResource(R.string.new_playlist), stringResource(R.string.create), onDismiss = { naming = false }) {
+            actions.open(PlaylistRoute(app.playlists.create(it)))
+        }
+    }
+}
+
+@Composable
+fun AutoListScreen(route: AutoListRoute, actions: Actions) {
+    val app = LocalContext.current.neutrino
+    val resources = LocalResources.current
+    val library by app.library.state.collectAsStateWithLifecycle()
+    val plays by app.plays.state.collectAsStateWithLifecycle()
+    val player by actions.player.state.collectAsStateWithLifecycle()
+    val selection = rememberSelection()
+    val name = stringResource(route.list.label)
+    val tracks = autoTracks(route.list)
+    Column(Modifier.fillMaxSize()) {
+        if (selection.active) {
+            SelectionBar(selection, actions, tracks.orEmpty().map { it.toEntry() }, library.byPath)
+        } else {
+            val count = pluralStringResource(R.plurals.song_count, tracks.orEmpty().size, tracks.orEmpty().size)
+            val forget = MenuAction(R.drawable.ic_trash, stringResource(R.string.clear_plays), destructive = true) {
+                val old = app.plays.value
+                app.plays.update { emptyMap() }
+                actions.say(resources.getString(R.string.plays_cleared), resources.getString(R.string.undo)) {
+                    app.plays.update { old + it }
+                }
+            }
+            val extra = if (route.list == AutoList.MOST_PLAYED && plays.isNotEmpty()) listOf(forget) else emptyList()
+            Bar(name, actions.back) {
+                GlyphButton(
+                    R.drawable.ic_more,
+                    stringResource(R.string.more),
+                    { actions.menu = MenuTarget(name, count, tracks.orEmpty(), single = false, extra = extra) },
+                )
+            }
+        }
+        if (tracks == null) return@Column
+        if (tracks.isEmpty()) {
+            EmptyState(route.list.icon, stringResource(R.string.nothing_yet), stringResource(route.list.empty))
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            item(key = "play") { PlayButtons(tracks, actions, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+            itemsIndexed(tracks, { _, t -> t.path }) { i, t ->
+                val count = plays[t.path]?.count ?: 0
+                val subtitle = if (route.list == AutoList.MOST_PLAYED) {
+                    pluralStringResource(R.plurals.play_count, count, count) + " · " + trackSubtitle(t)
+                } else {
+                    trackSubtitle(t)
+                }
+                LibraryTrack(t, actions, selection, playing = t.path == player.current?.path, subtitle = subtitle) {
+                    actions.player.play(tracks, i)
+                }
+            }
         }
     }
 }
@@ -174,7 +277,9 @@ fun PlaylistScreen(route: PlaylistRoute, actions: Actions) {
     val player by actions.player.state.collectAsStateWithLifecycle()
     val selection = rememberSelection()
     var renaming by rememberSaveable { mutableStateOf(false) }
-    val playlist = playlists.firstOrNull { it.id == route.id } ?: return
+    val playlist = playlists.firstOrNull { it.id == route.id }
+        ?: if (route.id == FAVORITES) Playlist(FAVORITES, "") else return
+    val name = playlistName(playlist)
     val tracks = remember(playlist, library) { playlist.entries.mapNotNull { library.byPath[it.path] } }
 
     val export = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { uri ->
@@ -208,33 +313,32 @@ fun PlaylistScreen(route: PlaylistRoute, actions: Actions) {
             }
         } else {
             val count = pluralStringResource(R.plurals.song_count, playlist.entries.size, playlist.entries.size)
-            val extra = listOf(
-                MenuAction(R.drawable.ic_pencil, stringResource(R.string.rename)) { renaming = true },
-                MenuAction(R.drawable.ic_export_file, stringResource(R.string.export_m3u)) {
-                    export.launch(playlist.name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_") + ".m3u8")
-                },
-                MenuAction(R.drawable.ic_trash, stringResource(R.string.delete), destructive = true) {
-                    val at = playlists.indexOf(playlist)
-                    actions.back()
-                    app.playlists.delete(playlist.id)
-                    actions.say(resources.getString(R.string.playlist_deleted, playlist.name), resources.getString(R.string.undo)) {
-                        app.playlists.restore(playlist, at)
-                    }
-                },
-            )
-            Bar(playlist.name, actions.back) {
+            val rename = MenuAction(R.drawable.ic_pencil, stringResource(R.string.rename)) { renaming = true }
+            val save = MenuAction(R.drawable.ic_export_file, stringResource(R.string.export_m3u)) {
+                export.launch(name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_") + ".m3u8")
+            }
+            val delete = MenuAction(R.drawable.ic_trash, stringResource(R.string.delete), destructive = true) {
+                val at = playlists.indexOf(playlist)
+                actions.back()
+                app.playlists.delete(playlist.id)
+                actions.say(resources.getString(R.string.playlist_deleted, playlist.name), resources.getString(R.string.undo)) {
+                    app.playlists.restore(playlist, at)
+                }
+            }
+            val extra = if (playlist.id == FAVORITES) listOf(save) else listOf(rename, save, delete)
+            Bar(name, actions.back) {
                 GlyphButton(
                     R.drawable.ic_more,
                     stringResource(R.string.more),
-                    { actions.menu = MenuTarget(playlist.name, count, tracks, single = false, extra = extra) },
+                    { actions.menu = MenuTarget(name, count, tracks, single = false, extra = extra) },
                 )
             }
         }
         if (playlist.entries.isEmpty()) {
             EmptyState(
                 R.drawable.ic_list_music,
-                stringResource(R.string.playlist_empty),
-                stringResource(R.string.playlist_empty_text),
+                stringResource(if (playlist.id == FAVORITES) R.string.nothing_yet else R.string.playlist_empty),
+                stringResource(if (playlist.id == FAVORITES) R.string.favorites_empty else R.string.playlist_empty_text),
             )
         } else {
             // Moved here while dragging, and saved when let go.
