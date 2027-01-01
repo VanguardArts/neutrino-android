@@ -1,0 +1,31 @@
+[versions]
+agp = "9.5.3"
+kotlin = "2.5.0"
+activity = "1.13.1"
+composeBom = "2026.09.00"
+core = "1.20.0"
+junit = "4.13.2"
+lifecycle = "2.11.1"
+media3 = "1.11.2"
+navigation = "2.10.2"
+reorderable = "3.1.0"
+serialization = "1.13.0"
+
+[libraries]
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-ui = { module = "androidx.compose.ui:ui" }
+core-ktx = { module = "androidx.core:core-ktx", version.ref = "core" }
+junit = { module = "junit:junit", version.ref = "junit" }
+lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
+navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
+reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
+serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

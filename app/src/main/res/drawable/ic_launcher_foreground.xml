@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- The dots of the desktop icon, inside the circle that every launcher shows. -->
+    <path
+        android:fillColor="#FFF5F3FF"
+        android:pathData="M44.4 54a9.6 9.6 0 1 0 19.2 0a9.6 9.6 0 1 0 -19.2 0Z M27.9 42a5.1 5.1 0 1 0 10.2 0a5.1 5.1 0 1 0 -10.2 0Z M69.900 63a5.1 5.1 0 1 0 10.2 0a5.1 5.1 0 1 0 -10.2 0Z M71.1 39a3.900 3.900 0 1 0 7.8 0a3.900 3.900 0 1 0 -7.8 0Z" />
+</vector>
