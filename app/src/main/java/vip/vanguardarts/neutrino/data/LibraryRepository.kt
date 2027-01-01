@@ -90,7 +90,7 @@ class LibraryRepository(private val context: Context, scope: CoroutineScope) {
         val albumArtist = if (Build.VERSION.SDK_INT >= 30) Media.ALBUM_ARTIST else null
         val columns = listOfNotNull(
             Media._ID, Media.DATA, Media.TITLE, Media.ARTIST, Media.ALBUM,
-            Media.YEAR, Media.TRACK, Media.DURATION, albumArtist,
+            Media.YEAR, Media.TRACK, Media.DURATION, Media.DATE_ADDED, albumArtist,
         )
         val tracks = ArrayList<Track>()
         context.contentResolver.query(
@@ -120,6 +120,7 @@ class LibraryRepository(private val context: Context, scope: CoroutineScope) {
                     trackNumber = place?.let { it % 1000 }?.takeIf { it > 0 },
                     discNumber = place?.let { it / 1000 }?.takeIf { it > 0 },
                     durationMs = c.getLong(at.getValue(Media.DURATION)),
+                    addedAt = c.getLong(at.getValue(Media.DATE_ADDED)),
                 )
             }
         }

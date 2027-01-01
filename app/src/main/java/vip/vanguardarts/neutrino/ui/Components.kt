@@ -63,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import vip.vanguardarts.neutrino.R
+import vip.vanguardarts.neutrino.core.FAVORITES
+import vip.vanguardarts.neutrino.core.Playlist
 import vip.vanguardarts.neutrino.core.Track
 import vip.vanguardarts.neutrino.core.TrackGroup
 import vip.vanguardarts.neutrino.core.formatTime
@@ -202,6 +204,10 @@ fun TrackRow(
         trailing()
     }
 }
+
+@Composable
+fun playlistName(playlist: Playlist): String =
+    if (playlist.id == FAVORITES) stringResource(R.string.favorites) else playlist.name
 
 @Composable
 fun groupTitle(group: TrackGroup, albums: Boolean): String = group.title.ifEmpty {

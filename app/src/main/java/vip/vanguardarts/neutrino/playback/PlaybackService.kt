@@ -49,7 +49,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import vip.vanguardarts.neutrino.MainActivity
 import vip.vanguardarts.neutrino.NeutrinoApp
 import vip.vanguardarts.neutrino.R
+import vip.vanguardarts.neutrino.core.ListenCounter
 import vip.vanguardarts.neutrino.core.PlayOrder
+import vip.vanguardarts.neutrino.core.Plays
 import vip.vanguardarts.neutrino.core.RestoredQueue
 import vip.vanguardarts.neutrino.core.SavedPosition
 import vip.vanguardarts.neutrino.core.SavedQueue
@@ -111,6 +113,9 @@ class PlaybackService : MediaSessionService() {
     /** Tracks in a row that could not be played. */
     private var failures = 0
     private var ticker: Job? = null
+
+    private val listened = ListenCounter()
+    private var listeningTo: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -323,6 +328,14 @@ class PlaybackService : MediaSessionService() {
         positionStore?.update { at }
     }
 
+    private fun countListen() {
+        val path = listeningTo ?: return
+        if (!listened.due(SystemClock.elapsedRealtime())) return
+        app.plays.update { all ->
+            all + (path to Plays((all[path]?.count ?: 0) + 1, System.currentTimeMillis()))
+        }
+    }
+
     private suspend fun runSleepTimer() = app.sleepTimer.state.collectLatest { sleep ->
         player.pauseAtEndOfMediaItems = sleep == Sleep.EndOfTrack
         if (sleep is Sleep.Until) {
@@ -359,7 +372,16 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            countListen()
+            listeningTo = mediaItem?.mediaId
+            val duration = app.library.state.value.byPath[listeningTo]?.durationMs ?: 0
+            listened.start(duration, SystemClock.elapsedRealtime())
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            listened.playing(isPlaying, SystemClock.elapsedRealtime())
+            countListen()
             ticker?.cancel()
             if (!isPlaying) return
             failures = 0
@@ -367,6 +389,7 @@ class PlaybackService : MediaSessionService() {
                 while (isActive) {
                     delay(5000)
                     savePosition()
+                    countListen()
                 }
             }
         }

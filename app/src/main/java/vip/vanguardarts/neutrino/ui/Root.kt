@@ -65,6 +65,7 @@ import vip.vanguardarts.neutrino.neutrino
 @Serializable data class ArtistRoute(val track: String)
 @Serializable data class FolderRoute(val path: String)
 @Serializable data class PlaylistRoute(val id: String)
+@Serializable data class AutoListRoute(val list: AutoList)
 
 @Composable
 fun Root(player: PlayerViewModel) {
@@ -159,7 +160,7 @@ private fun Main(player: PlayerViewModel) {
     val at = nav.currentBackStackEntryAsState().value?.destination
     val inLibrary = at != null && (
         at.hasRoute<HomeRoute>() || at.hasRoute<AlbumRoute>() || at.hasRoute<ArtistRoute>() ||
-            at.hasRoute<FolderRoute>() || at.hasRoute<PlaylistRoute>()
+            at.hasRoute<FolderRoute>() || at.hasRoute<PlaylistRoute>() || at.hasRoute<AutoListRoute>()
         )
 
     LaunchedEffect(Unit) {
@@ -210,6 +211,7 @@ private fun Main(player: PlayerViewModel) {
                 composable<ArtistRoute> { ArtistScreen(it.toRoute(), actions) }
                 composable<FolderRoute> { FolderScreen(it.toRoute(), actions) }
                 composable<PlaylistRoute> { PlaylistScreen(it.toRoute(), actions) }
+                composable<AutoListRoute> { AutoListScreen(it.toRoute(), actions) }
                 composable<NowPlayingRoute>(
                     enterTransition = { slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(150)) },
                     popExitTransition = { slideOutVertically(tween(200)) { it / 3 } + fadeOut(tween(150)) },
