@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
@@ -62,6 +63,7 @@ import vip.vanguardarts.neutrino.core.restoreQueue
 import vip.vanguardarts.neutrino.data.JsonStore
 import vip.vanguardarts.neutrino.data.LyricsRepository
 import vip.vanguardarts.neutrino.data.contentUri
+import vip.vanguardarts.neutrino.data.isOpenedFile
 import vip.vanguardarts.neutrino.data.namedTags
 import vip.vanguardarts.neutrino.neutrino
 import vip.vanguardarts.neutrino.widget.PlayerWidget
@@ -121,6 +123,9 @@ class PlaybackService : MediaSessionService() {
 
     private val listened = ListenCounter()
     private var listeningTo: String? = null
+
+    /** Whether the queue has a file that another app opened in Neutrino. */
+    private var hasOpenedFile = false
 
     override fun onCreate() {
         super.onCreate()
@@ -197,12 +202,25 @@ class PlaybackService : MediaSessionService() {
 
     /**
      * What a controller asks to play. Only the phone's own music is accepted, and
-     * by its path alone, as any app may connect.
+     * by its path alone, as any app may connect. Neutrino itself may also play a
+     * file that it was asked to open.
      */
-    private fun resolve(items: List<MediaItem>): List<MediaItem> {
+    private fun resolve(items: List<MediaItem>, controller: ControllerInfo): List<MediaItem> {
         val library = app.library.state.value.byPath
-        return items.mapNotNull { library[it.mediaId]?.toMediaItem() }
+        val own = controller.uid == Process.myUid()
+        return items.mapNotNull {
+            library[it.mediaId]?.toMediaItem() ?: if (own && isOpenedFile(it.mediaId)) openedFile(it) else null
+        }
     }
+
+    private fun openedFile(item: MediaItem): MediaItem = item.buildUpon()
+        .setUri(item.mediaId)
+        .setMediaMetadata(
+            item.mediaMetadata.buildUpon()
+                .setExtras(Bundle().apply { putString(QUEUE_ID, UUID.randomUUID().toString()) })
+                .build(),
+        )
+        .build()
 
     /** Puts the queue in the order of [ids] without disturbing the current track. */
     private fun rearrange(ids: List<String>) {
@@ -233,7 +251,7 @@ class PlaybackService : MediaSessionService() {
             mediaSession: MediaSession,
             controller: ControllerInfo,
             mediaItems: List<MediaItem>,
-        ): ListenableFuture<List<MediaItem>> = Futures.immediateFuture(resolve(mediaItems))
+        ): ListenableFuture<List<MediaItem>> = Futures.immediateFuture(resolve(mediaItems, controller))
 
         override fun onSetMediaItems(
             mediaSession: MediaSession,
@@ -244,7 +262,7 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<MediaItemsWithStartPosition> {
             val wanted = mediaItems.getOrNull(startIndex)?.mediaId
             val before = mediaItems.take(startIndex.coerceAtLeast(0)).count { it.mediaId == wanted }
-            val items = resolve(mediaItems)
+            val items = resolve(mediaItems, controller)
             // The new list is put in order below.
             handler.removeCallbacks(applyShuffle)
             val start = if (wanted == null) {
@@ -321,7 +339,9 @@ class PlaybackService : MediaSessionService() {
         if (player.mediaItemCount == 0) return
         // A shuffle about to be applied will be saved then, with the order before it.
         if (handler.hasCallbacks(applyShuffle)) return
+        // An opened file cannot be opened again later: what was playing before is kept.
         val items = items()
+        if (hasOpenedFile) return
         val place = items.withIndex().associate { it.value.queueId to it.index }
         val saved = SavedQueue(
             paths = items.map { it.mediaId },
@@ -333,6 +353,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun savePosition() {
         val path = player.currentMediaItem?.mediaId ?: return
+        if (hasOpenedFile) return
         val at = SavedPosition(player.currentMediaItemIndex, path, player.currentPosition)
         positionStore?.update { at }
     }
@@ -346,7 +367,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun countListen() {
-        val path = listeningTo ?: return
+        val path = listeningTo?.takeUnless(::isOpenedFile) ?: return
         if (!listened.due(SystemClock.elapsedRealtime())) return
         app.plays.update { all ->
             all + (path to Plays((all[path]?.count ?: 0) + 1, System.currentTimeMillis()))
@@ -370,6 +391,9 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) {
+                hasOpenedFile = items().any { isOpenedFile(it.mediaId) }
+            }
             if (events.containsAny(
                     Player.EVENT_TIMELINE_CHANGED,
                     Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,

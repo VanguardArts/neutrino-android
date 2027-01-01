@@ -49,9 +49,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import vip.vanguardarts.neutrino.R
 import vip.vanguardarts.neutrino.data.LibraryRepository
+import vip.vanguardarts.neutrino.data.find
+import vip.vanguardarts.neutrino.data.nameOf
+import vip.vanguardarts.neutrino.data.readOpenedFile
 import vip.vanguardarts.neutrino.neutrino
 
 @Serializable data object HomeRoute
@@ -165,6 +171,23 @@ private fun Main(player: PlayerViewModel) {
 
     LaunchedEffect(Unit) {
         app.events.unplayable.collect { actions.say(resources.getString(R.string.cannot_play, it)) }
+    }
+
+    LaunchedEffect(Unit) {
+        app.toOpen.filterNotNull().collect { uri ->
+            app.toOpen.value = null
+            val name = withContext(Dispatchers.IO) { app.contentResolver.nameOf(uri) }
+            if (isPlaylistFile(name)) {
+                actions.home(Tab.PLAYLISTS)
+                actions.say(importPlaylist(app, resources, uri))
+            } else {
+                val track = withContext(Dispatchers.IO) {
+                    app.library.awaitLoaded().find(app, uri) ?: readOpenedFile(app, uri)
+                }
+                player.play(listOf(track))
+                actions.open(NowPlayingRoute)
+            }
+        }
     }
 
     Scaffold(

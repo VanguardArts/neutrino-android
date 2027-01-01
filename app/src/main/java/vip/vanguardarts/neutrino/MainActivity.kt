@@ -1,5 +1,6 @@
 package vip.vanguardarts.neutrino
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -22,6 +23,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Not again when the screen is turned.
+        if (savedInstanceState == null) take(intent)
         setContent {
             val settings by neutrino.settings.state.collectAsStateWithLifecycle()
             val dark = when (settings.theme) {
@@ -35,5 +38,17 @@ class MainActivity : ComponentActivity() {
             }
             NeutrinoTheme(dark) { Root(player) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        take(intent)
+    }
+
+    /** Takes a file that another app wants to open. */
+    private fun take(intent: Intent) {
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        val uri = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "content" && !fromHistory }
+        if (uri != null) neutrino.toOpen.value = uri
     }
 }

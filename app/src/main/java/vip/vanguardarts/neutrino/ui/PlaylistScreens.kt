@@ -1,8 +1,7 @@
 package vip.vanguardarts.neutrino.ui
 
-import android.content.ContentResolver
+import android.content.res.Resources
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
@@ -48,6 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import vip.vanguardarts.neutrino.NeutrinoApp
 import vip.vanguardarts.neutrino.R
 import vip.vanguardarts.neutrino.core.FAVORITES
 import vip.vanguardarts.neutrino.core.Playlist
@@ -61,55 +61,48 @@ import vip.vanguardarts.neutrino.core.toEntry
 import vip.vanguardarts.neutrino.core.writeM3u
 import vip.vanguardarts.neutrino.data.Library
 import vip.vanguardarts.neutrino.data.LyricsRepository
+import vip.vanguardarts.neutrino.data.nameOf
 import vip.vanguardarts.neutrino.neutrino
 
 private const val MAX_PLAYLIST_BYTES = 10 * 1024 * 1024
 
-/** The name of a picked file. */
-private fun ContentResolver.nameOf(uri: Uri): String =
-    query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        .orEmpty()
+fun isPlaylistFile(name: String) = name.substringAfterLast('.', "").lowercase().startsWith("m3u")
+
+/** Makes a playlist of an M3U file, and returns what to tell the user. */
+suspend fun importPlaylist(app: NeutrinoApp, resources: Resources, uri: Uri): String = withContext(Dispatchers.IO) {
+    try {
+        val name = app.contentResolver.nameOf(uri)
+        if (!isPlaylistFile(name)) return@withContext resources.getString(R.string.import_not_playlist)
+        val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
+            val all = input.readBytes()
+            if (all.size > MAX_PLAYLIST_BYTES) throw IOException("too large") else all
+        } ?: throw IOException("no data")
+        val wanted = parseM3u(decodeText(bytes))
+        val found = matchM3u(wanted, app.library.awaitLoaded().tracks).filterNotNull()
+        if (found.isEmpty()) return@withContext resources.getString(R.string.import_none)
+        val title = name.substringBeforeLast('.')
+        app.playlists.create(title, found.map { it.toEntry() })
+        if (found.size == wanted.size) {
+            resources.getString(R.string.import_all, title)
+        } else {
+            resources.getString(R.string.import_some, title, found.size, wanted.size)
+        }
+    } catch (e: IOException) {
+        Log.w("Playlists", "import failed", e)
+        resources.getString(R.string.import_failed)
+    } catch (e: SecurityException) {
+        Log.w("Playlists", "import failed", e)
+        resources.getString(R.string.import_failed)
+    }
+}
 
 @Composable
 private fun rememberImporter(actions: Actions): () -> Unit {
     val app = LocalContext.current.neutrino
     val resources = LocalResources.current
     val launcher = rememberLauncherForActivityResult(OpenDocument()) { uri ->
-        if (uri != null) {
-            // Goes on if the screen is turned or left meanwhile.
-            actions.launch {
-                val message = withContext(Dispatchers.IO) {
-                    try {
-                        val name = app.contentResolver.nameOf(uri)
-                        if (!name.substringAfterLast('.', "").lowercase().startsWith("m3u")) {
-                            return@withContext resources.getString(R.string.import_not_playlist)
-                        }
-                        val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
-                            val all = input.readBytes()
-                            if (all.size > MAX_PLAYLIST_BYTES) throw IOException("too large") else all
-                        } ?: throw IOException("no data")
-                        val wanted = parseM3u(decodeText(bytes))
-                        val found = matchM3u(wanted, app.library.awaitLoaded().tracks).filterNotNull()
-                        if (found.isEmpty()) return@withContext resources.getString(R.string.import_none)
-                        val title = name.substringBeforeLast('.')
-                        app.playlists.create(title, found.map { it.toEntry() })
-                        if (found.size == wanted.size) {
-                            resources.getString(R.string.import_all, title)
-                        } else {
-                            resources.getString(R.string.import_some, title, found.size, wanted.size)
-                        }
-                    } catch (e: IOException) {
-                        Log.w("Playlists", "import failed", e)
-                        resources.getString(R.string.import_failed)
-                    } catch (e: SecurityException) {
-                        Log.w("Playlists", "import failed", e)
-                        resources.getString(R.string.import_failed)
-                    }
-                }
-                actions.say(message)
-            }
-        }
+        // Goes on if the screen is turned or left meanwhile.
+        if (uri != null) actions.launch { actions.say(importPlaylist(app, resources, uri)) }
     }
     // Phones disagree on the type of these files, so any can be picked.
     return { launcher.launch(arrayOf("*/*")) }

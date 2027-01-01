@@ -4,9 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.icu.text.Collator
 import android.icu.text.RuleBasedCollator
+import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import vip.vanguardarts.neutrino.core.Plays
@@ -44,6 +46,9 @@ class NeutrinoApp : Application() {
     val updater by lazy { Updater(this, settings, scope) }
     val sleepTimer = SleepTimer()
     val events = PlaybackEvents()
+
+    /** A file that another app opened in Neutrino, until the screens take it. */
+    val toOpen = MutableStateFlow<Uri?>(null)
 
     override fun onCreate() {
         super.onCreate()
