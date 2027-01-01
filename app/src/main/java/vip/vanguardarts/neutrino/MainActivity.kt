@@ -1,8 +1,10 @@
 package vip.vanguardarts.neutrino
 
+import android.app.SearchManager
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -45,10 +47,13 @@ class MainActivity : ComponentActivity() {
         take(intent)
     }
 
-    /** Takes a file that another app wants to open. */
+    /** Takes a file that another app wants to open, or a request such as "play jazz on Neutrino". */
     private fun take(intent: Intent) {
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         val uri = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "content" && !fromHistory }
         if (uri != null) neutrino.toOpen.value = uri
+        if (intent.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH && !fromHistory) {
+            player.playSpoken(intent.getStringExtra(SearchManager.QUERY).orEmpty())
+        }
     }
 }

@@ -120,6 +120,9 @@
     <string name="choose_folder">Choose music folder</string>
     <string name="folder_not_supported">Choose a folder on the phone or its memory card</string>
 
+    <string name="car_no_access">Open Neutrino on your phone and allow access to music</string>
+    <string name="car_part">%1$s – %2$s</string>
+
     <string name="widget_description">See what is playing, pause it or skip</string>
     <string name="widget_empty">Tap to choose music</string>
 

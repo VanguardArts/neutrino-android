@@ -40,6 +40,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.APP_MUSIC" />
             </intent-filter>
+            <!-- "Play jazz on Neutrino", said to an assistant. -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- "Open with" in file managers and other apps. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -53,16 +58,31 @@
             </intent-filter>
         </activity>
 
-        <!-- Exported so that the system, headsets and watches can control playback. -->
+        <!-- Android Auto. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <!-- Exported so that the system, cars, headsets and watches can control playback.
+             PlaybackService checks who may see the library. -->
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback"
             tools:ignore="ExportedService">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Covers for the car. Only apps that PlaybackService lets in can read them. -->
+        <provider
+            android:name=".data.CoverProvider"
+            android:authorities="${applicationId}.covers"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"

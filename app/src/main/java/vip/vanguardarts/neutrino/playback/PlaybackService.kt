@@ -5,6 +5,8 @@ package vip.vanguardarts.neutrino.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,15 +30,23 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder.UnshuffledShuffleOrder
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.ConnectionResult
 import androidx.media3.session.MediaSession.ControllerInfo
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,16 +61,21 @@ import kotlinx.coroutines.withTimeoutOrNull
 import vip.vanguardarts.neutrino.MainActivity
 import vip.vanguardarts.neutrino.NeutrinoApp
 import vip.vanguardarts.neutrino.R
+import vip.vanguardarts.neutrino.core.FAVORITES
 import vip.vanguardarts.neutrino.core.ListenCounter
 import vip.vanguardarts.neutrino.core.PlayOrder
 import vip.vanguardarts.neutrino.core.Plays
 import vip.vanguardarts.neutrino.core.RestoredQueue
 import vip.vanguardarts.neutrino.core.SavedPosition
 import vip.vanguardarts.neutrino.core.SavedQueue
+import vip.vanguardarts.neutrino.core.Spot
 import vip.vanguardarts.neutrino.core.Track
 import vip.vanguardarts.neutrino.core.gainTags
 import vip.vanguardarts.neutrino.core.restoreQueue
+import vip.vanguardarts.neutrino.core.toEntry
+import vip.vanguardarts.neutrino.data.CoverProvider
 import vip.vanguardarts.neutrino.data.JsonStore
+import vip.vanguardarts.neutrino.data.LibraryRepository
 import vip.vanguardarts.neutrino.data.LyricsRepository
 import vip.vanguardarts.neutrino.data.contentUri
 import vip.vanguardarts.neutrino.data.isOpenedFile
@@ -74,6 +89,12 @@ private const val QUEUE_ID = "vip.vanguardarts.neutrino.QUEUE_ID"
 /** Tells apart two entries of the queue that are the same track. */
 val MediaItem.queueId: String
     get() = mediaMetadata.extras?.getString(QUEUE_ID) ?: mediaId
+
+fun nextRepeatMode(mode: Int): Int = when (mode) {
+    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+    else -> Player.REPEAT_MODE_OFF
+}
 
 private fun Track.toMediaItem(): MediaItem {
     val uri = contentUri()
@@ -102,10 +123,11 @@ private fun Track.toMediaItem(): MediaItem {
  * order that is heard: shuffling rearranges it (see [PlayOrder]), so "play next"
  * and the queue screen work the same either way.
  */
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
     private lateinit var app: NeutrinoApp
     private lateinit var player: ExoPlayer
-    private lateinit var session: MediaSession
+    private lateinit var session: MediaLibrarySession
+    private lateinit var car: CarLibrary
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
     private val equalizer = EqAudioProcessor()
@@ -116,6 +138,12 @@ class PlaybackService : MediaSessionService() {
 
     /** With shuffle on: the ids of the queue as it was before. */
     private var original: List<String> = emptyList()
+
+    /** Whether something was asked for, which the saved queue must not replace. */
+    private var asked = false
+
+    /** The lists a car has shown, the latest last. */
+    private val shown = LinkedHashSet<String>()
 
     /** Tracks in a row that could not be played. */
     private var failures = 0
@@ -130,6 +158,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         app = neutrino
+        car = CarLibrary(app)
         player = ExoPlayer.Builder(this, Renderers(this, equalizer))
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(
@@ -156,10 +185,10 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player)
-            .setCallback(Callback())
+        session = MediaLibrarySession.Builder(this, player, Callback())
             .setSessionActivity(open)
             .setBitmapLoader(app.artwork)
+            .setMediaButtonPreferences(buttons())
             .build()
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this).build()
@@ -173,9 +202,16 @@ class PlaybackService : MediaSessionService() {
             }
         }
         scope.launch { runSleepTimer() }
+        scope.launch { app.playlists.state.collect { updateButtons() } }
+        scope.launch {
+            car.changes.collectLatest {
+                delay(1000) // several changes often come together
+                shown.toList().forEach { session.notifyChildrenChanged(it, Int.MAX_VALUE, null) }
+            }
+        }
         scope.launch {
             val saved = loadSaved()
-            if (saved != null && player.mediaItemCount == 0) {
+            if (saved != null && player.mediaItemCount == 0 && !asked) {
                 val start = adopt(saved)
                 player.setMediaItems(start.mediaItems, start.startIndex, start.startPositionMs)
                 player.prepare()
@@ -183,7 +219,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    override fun onGetSession(controllerInfo: ControllerInfo): MediaSession = session
+    override fun onGetSession(controllerInfo: ControllerInfo): MediaLibrarySession = session
 
     override fun onDestroy() {
         savePosition()
@@ -253,7 +289,216 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private inner class Callback : MediaSession.Callback {
+    /** Puts a new queue in the order it will be heard. */
+    private fun ordered(items: List<MediaItem>, start: Int, positionMs: Long): MediaItemsWithStartPosition {
+        // No need to do so again.
+        handler.removeCallbacks(applyShuffle)
+        if (!player.shuffleModeEnabled || items.isEmpty()) {
+            original = emptyList()
+            return MediaItemsWithStartPosition(items, start, positionMs)
+        }
+        original = items.map { it.queueId }
+        val byId = items.associateBy { it.queueId }
+        val shuffled = PlayOrder.shuffle(original, start).map(byId::getValue)
+        return MediaItemsWithStartPosition(shuffled, 0, positionMs)
+    }
+
+    // Cars, and others that show the library
+
+    /**
+     * Who may see what music there is: Neutrino itself, the system with Android
+     * Auto, and apps that the user lets read the music anyway.
+     */
+    private fun mayBrowse(controller: ControllerInfo): Boolean {
+        if (controller.uid == Process.myUid() || controller.isTrusted) return true
+        if (checkPermission(LibraryRepository.PERMISSION, -1, controller.uid) == PackageManager.PERMISSION_GRANTED) {
+            return true
+        }
+        return try {
+            val info = packageManager.getApplicationInfo(controller.packageName, 0)
+            info.uid == controller.uid && info.flags and ApplicationInfo.FLAG_SYSTEM != 0
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    private fun button(icon: Int, name: Int, command: SessionCommand, slot: Int) = CommandButton.Builder(icon)
+        .setDisplayName(getString(name))
+        .setSessionCommand(command)
+        .setSlots(slot, CommandButton.SLOT_OVERFLOW)
+        .build()
+
+    /** Shown in the car, and next to previous and next in the notification. */
+    private fun buttons(): List<CommandButton> {
+        val path = player.currentMediaItem?.mediaId
+        val favorite = path != null &&
+            app.playlists.state.value.any { p -> p.id == FAVORITES && p.entries.any { it.path == path } }
+        return listOfNotNull(
+            button(
+                if (player.shuffleModeEnabled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF,
+                R.string.shuffle,
+                SHUFFLE,
+                CommandButton.SLOT_BACK_SECONDARY,
+            ),
+            button(
+                if (favorite) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED,
+                if (favorite) R.string.remove_from_favorites else R.string.add_to_favorites,
+                FAVORITE,
+                CommandButton.SLOT_FORWARD_SECONDARY,
+            ).takeIf { path in app.library.state.value.byPath },
+            button(
+                when (player.repeatMode) {
+                    Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE
+                    Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL
+                    else -> CommandButton.ICON_REPEAT_OFF
+                },
+                R.string.repeat,
+                REPEAT,
+                CommandButton.SLOT_OVERFLOW,
+            ),
+        )
+    }
+
+    private fun updateButtons() {
+        val buttons = buttons()
+        if (buttons != session.mediaButtonPreferences) session.setMediaButtonPreferences(buttons)
+    }
+
+    private fun toggleFavorite() {
+        val track = app.library.state.value.byPath[player.currentMediaItem?.mediaId] ?: return
+        val favorite = app.playlists.state.value
+            .any { p -> p.id == FAVORITES && p.entries.any { it.path == track.path } }
+        app.playlists.setFavorite(track.toEntry(), !favorite)
+    }
+
+    /** Something picked from the lists in the car, or asked for by voice. */
+    private suspend fun find(item: MediaItem): MediaItemsWithStartPosition? {
+        val words = item.requestMetadata.searchQuery
+        val found = when {
+            words == null -> car.select(item.mediaId)
+            words.isNotBlank() -> car.spoken(words)
+            // "Play music": whatever was on.
+            player.mediaItemCount > 0 ->
+                return MediaItemsWithStartPosition(items(), player.currentMediaItemIndex, player.currentPosition)
+            else -> withTimeoutOrNull(8_000) { loadSaved() }?.let { return adopt(it) } ?: car.everything()
+        } ?: return null
+        if (found.shuffle) player.shuffleModeEnabled = true
+        return ordered(found.tracks.map { it.toMediaItem() }, found.start ?: C.INDEX_UNSET, 0)
+    }
+
+    private fun <T> answer(make: suspend () -> T): ListenableFuture<T> {
+        val result = SettableFuture.create<T>()
+        scope.launch {
+            try {
+                result.set(make())
+            } catch (e: CancellationException) {
+                result.cancel(false)
+                throw e
+            } catch (e: NoSuchElementException) {
+                result.setException(e)
+            }
+        }
+        return result
+    }
+
+    private fun page(items: List<MediaItem>, page: Int, size: Int): List<MediaItem> {
+        val from = page.toLong() * size
+        return if (from >= items.size) emptyList() else items.drop(from.toInt()).take(size)
+    }
+
+    private inner class Callback : MediaLibrarySession.Callback {
+        override fun onConnect(session: MediaSession, controller: ControllerInfo): ConnectionResult {
+            if (!mayBrowse(controller)) {
+                return ConnectionResult.AcceptedResultBuilder(session, controller)
+                    .setAvailableSessionCommands(ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS)
+                    .build()
+            }
+            if (controller.uid != Process.myUid()) CoverProvider.allow(this@PlaybackService, controller.packageName)
+            val commands = ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(SHUFFLE).add(REPEAT).add(FAVORITE).build()
+            return ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailableSessionCommands(commands)
+                .setAvailablePlayerCommands(ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            when (customCommand) {
+                SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+                REPEAT -> player.repeatMode = nextRepeatMode(player.repeatMode)
+                FAVORITE -> toggleFavorite()
+                else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
+            LibraryResult.ofItem(
+                car.root,
+                LibraryParams.Builder()
+                    .setExtras(
+                        Bundle().apply {
+                            putAll(car.root.mediaMetadata.extras ?: Bundle.EMPTY)
+                            putBoolean(SEARCH_SUPPORTED, true)
+                        },
+                    )
+                    .build(),
+            ),
+        )
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = answer {
+            car.item(mediaId)?.let { LibraryResult.ofItem(it, null) }
+                ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = answer {
+            shown.remove(parentId)
+            shown.add(parentId)
+            if (shown.size > MAX_SHOWN) shown.remove(shown.first())
+            car.children(parentId)?.let { LibraryResult.ofItemList(page(it, page, pageSize), params) }
+                ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> {
+            scope.launch { session.notifySearchResultChanged(browser, query, car.search(query).size, params) }
+            return Futures.immediateFuture(LibraryResult.ofVoid(params))
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            answer { LibraryResult.ofItemList(page(car.search(query), page, pageSize), params) }
+
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: ControllerInfo,
@@ -267,43 +512,39 @@ class PlaybackService : MediaSessionService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaItemsWithStartPosition> {
+            asked = true
+            val single = mediaItems.singleOrNull()
+            if (single != null && (single.requestMetadata.searchQuery != null || single.mediaId.startsWith(Spot.PREFIX))) {
+                // Without a result, what is playing goes on.
+                return answer { find(single) ?: throw NoSuchElementException("nothing found") }
+            }
             val wanted = mediaItems.getOrNull(startIndex)?.mediaId
             val before = mediaItems.take(startIndex.coerceAtLeast(0)).count { it.mediaId == wanted }
             val items = resolve(mediaItems, controller)
-            // The new list is put in order below.
-            handler.removeCallbacks(applyShuffle)
             val start = if (wanted == null) {
                 C.INDEX_UNSET
             } else {
                 items.withIndex().filter { it.value.mediaId == wanted }.getOrNull(before)?.index
                     ?: C.INDEX_UNSET
             }
-            if (!player.shuffleModeEnabled || items.isEmpty()) {
-                original = emptyList()
-                return Futures.immediateFuture(MediaItemsWithStartPosition(items, start, startPositionMs))
-            }
-            original = items.map { it.queueId }
-            val byId = items.associateBy { it.queueId }
-            val shuffled = PlayOrder.shuffle(original, start).map(byId::getValue)
-            return Futures.immediateFuture(MediaItemsWithStartPosition(shuffled, 0, startPositionMs))
+            return Futures.immediateFuture(ordered(items, start, startPositionMs))
         }
 
-        /** Play was pressed on a headset or the lock screen with nothing loaded. */
+        /**
+         * Play was pressed on a headset or the lock screen with nothing loaded, or
+         * Android only wants to show what that would play.
+         */
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: ControllerInfo,
             isForPlayback: Boolean,
-        ): ListenableFuture<MediaItemsWithStartPosition> {
-            val result = SettableFuture.create<MediaItemsWithStartPosition>()
-            scope.launch {
-                val saved = withTimeoutOrNull(8_000) { loadSaved() }
-                if (saved != null) {
-                    result.set(adopt(saved))
-                } else {
-                    result.setException(IllegalStateException("nothing to resume"))
-                }
+        ): ListenableFuture<MediaItemsWithStartPosition> = answer {
+            val saved = withTimeoutOrNull(8_000) { loadSaved() } ?: throw NoSuchElementException("nothing to resume")
+            if (isForPlayback) {
+                adopt(saved)
+            } else {
+                MediaItemsWithStartPosition(saved.tracks.map { it.toMediaItem() }, saved.index, saved.positionMs)
             }
-            return result
         }
     }
 
@@ -424,6 +665,15 @@ class PlaybackService : MediaSessionService() {
             if (events.containsAny(
                     Player.EVENT_TIMELINE_CHANGED,
                     Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                )
+            ) {
+                updateButtons()
+            }
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
                     Player.EVENT_POSITION_DISCONTINUITY,
                     Player.EVENT_IS_PLAYING_CHANGED,
                 )
@@ -497,6 +747,14 @@ class PlaybackService : MediaSessionService() {
 
     private companion object {
         const val MAX_FAILURES = 20
+        const val MAX_SHOWN = 50
+
+        /** Tells Android Auto to show its search button. */
+        const val SEARCH_SUPPORTED = "android.media.browse.SEARCH_SUPPORTED"
+
+        val SHUFFLE = SessionCommand("vip.vanguardarts.neutrino.SHUFFLE", Bundle.EMPTY)
+        val REPEAT = SessionCommand("vip.vanguardarts.neutrino.REPEAT", Bundle.EMPTY)
+        val FAVORITE = SessionCommand("vip.vanguardarts.neutrino.FAVORITE", Bundle.EMPTY)
         val ACTIVE = setOf(Player.STATE_BUFFERING, Player.STATE_READY)
     }
 }
