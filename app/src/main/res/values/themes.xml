@@ -3,4 +3,14 @@
     <style name="Theme.Neutrino" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
     </style>
+
+    <style name="Theme.Neutrino.Widget" parent="android:Theme.DeviceDefault.DayNight" />
+
+    <style name="WidgetButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:tint">@color/widget_text</item>
+        <item name="android:scaleType">center</item>
+    </style>
 </resources>

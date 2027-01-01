@@ -118,6 +118,9 @@
     <string name="choose_folder">Choose music folder</string>
     <string name="folder_not_supported">Choose a folder on the phone or its memory card</string>
 
+    <string name="widget_description">See what is playing, pause it or skip</string>
+    <string name="widget_empty">Tap to choose music</string>
+
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_end_of_track">After this song</string>
     <string name="sleep_turn_off">Turn off</string>

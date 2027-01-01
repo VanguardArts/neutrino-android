@@ -64,6 +64,8 @@ import vip.vanguardarts.neutrino.data.LyricsRepository
 import vip.vanguardarts.neutrino.data.contentUri
 import vip.vanguardarts.neutrino.data.namedTags
 import vip.vanguardarts.neutrino.neutrino
+import vip.vanguardarts.neutrino.widget.PlayerWidget
+import vip.vanguardarts.neutrino.widget.WidgetState
 
 private const val QUEUE_ID = "vip.vanguardarts.neutrino.QUEUE_ID"
 
@@ -180,6 +182,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         savePosition()
+        updateWidget(playing = false)
         app.sleepTimer.cancel()
         scope.cancel()
         handler.removeCallbacks(applyShuffle)
@@ -334,6 +337,14 @@ class PlaybackService : MediaSessionService() {
         positionStore?.update { at }
     }
 
+    private fun updateWidget(playing: Boolean = player.playWhenReady && player.playbackState in ACTIVE) {
+        val item = player.currentMediaItem ?: return
+        val data = item.mediaMetadata
+        val state = WidgetState(item.mediaId, data.title?.toString().orEmpty(), data.artist?.toString(), playing)
+        // Goes on when the service ends.
+        app.scope.launch(Dispatchers.Main) { PlayerWidget.update(app, state) }
+    }
+
     private fun countListen() {
         val path = listeningTo ?: return
         if (!listened.due(SystemClock.elapsedRealtime())) return
@@ -375,6 +386,15 @@ class PlaybackService : MediaSessionService() {
                 )
             ) {
                 savePosition()
+            }
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_PLAYBACK_STATE_CHANGED,
+                )
+            ) {
+                updateWidget()
             }
         }
 
@@ -434,6 +454,7 @@ class PlaybackService : MediaSessionService() {
 
     private companion object {
         const val MAX_FAILURES = 20
+        val ACTIVE = setOf(Player.STATE_BUFFERING, Player.STATE_READY)
     }
 }
 
